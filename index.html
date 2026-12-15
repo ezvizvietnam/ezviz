@@ -4657,6 +4657,7 @@
     let installerSupportAreaPickerId = null; // id thợ đang mở modal chọn tỉnh
     let installerSupportAreaPickerSearch = ''; // ô tìm nhanh trong modal chọn tỉnh
     let installerSupportAreaPickerSelected = []; // lựa chọn tạm trong modal, áp dụng vào installerSupportAreaDraft khi bấm Lưu trong modal
+    let installerEditingIds = new Set(); // id các thợ đang ở chế độ sửa (mặc định chỉ hiện dòng thông tin, bấm vào mới mở form sửa)
 
     let lockState = {
       step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, failReason: null, depthTier: null
@@ -6212,6 +6213,7 @@
         toggleBtn.onclick = openInstallerAdminLogin;
         installerSupportAreaDraft = {};
         installerDashboardSearch = '';
+        installerEditingIds = new Set();
       }
       lucide.createIcons();
     }
@@ -6300,6 +6302,49 @@
 
     function installerFormCardHTML(slug, id, d) {
       d = d || {};
+      return installerEditingIds.has(id) ? installerEditFormHTML(slug, id, d) : installerRowViewHTML(id, d);
+    }
+
+    function installerToggleEdit(id) {
+      if (installerEditingIds.has(id)) {
+        installerEditingIds.delete(id);
+        delete installerSupportAreaDraft[id];
+      } else {
+        installerEditingIds.add(id);
+      }
+      renderInstallerProvinceEditor(installerAdminProvince);
+    }
+
+    function installerRowViewHTML(id, d) {
+      const areas = supportAreaArrayFrom(d);
+      const hasAnyInfo = d.name || d.phone || d.address || areas.length || d.locksInstalled != null || d.standardPrice || d.note;
+      if (!hasAnyInfo) {
+        return `
+          <button type="button" onclick="installerToggleEdit('${id}')" class="w-full flex items-center justify-between gap-3 bg-white rounded-xl border border-dashed border-gray-300 p-4 text-left hover:border-blue-400">
+            <span class="text-sm text-gray-400 italic">Chưa có thông tin — bấm để nhập</span>
+            <i data-lucide="pencil" class="w-4 h-4 text-gray-300 shrink-0"></i>
+          </button>`;
+      }
+      return `
+        <button type="button" onclick="installerToggleEdit('${id}')" class="w-full text-left bg-white rounded-xl border border-gray-200 p-4 hover:border-blue-300 hover:shadow-sm transition-colors">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="font-semibold text-gray-900 truncate">${d.name ? escHtml(d.name) : '<span class="text-gray-400 italic font-normal">Chưa có tên</span>'}</div>
+              <div class="text-sm text-gray-500 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                ${d.phone ? `<span>${escHtml(d.phone)}</span>` : ''}
+                ${areas.length ? `<span>${escHtml(areas.join(', '))}</span>` : ''}
+                ${d.locksInstalled != null && d.locksInstalled !== '' ? `<span>${escHtml(d.locksInstalled)} khóa đã lắp</span>` : ''}
+                ${d.standardPrice ? `<span>${escHtml(d.standardPrice)}</span>` : ''}
+              </div>
+              ${d.address ? `<div class="text-xs text-gray-400 mt-1 truncate">${escHtml(d.address)}</div>` : ''}
+              ${d.note ? `<div class="text-xs text-gray-400 mt-0.5 italic truncate">${escHtml(d.note)}</div>` : ''}
+            </div>
+            <i data-lucide="pencil" class="w-4 h-4 text-gray-300 shrink-0 mt-1"></i>
+          </div>
+        </button>`;
+    }
+
+    function installerEditFormHTML(slug, id, d) {
       if (!installerSupportAreaDraft[id]) installerSupportAreaDraft[id] = supportAreaArrayFrom(d);
       const f = (key, label, type) => `
         <div>
@@ -6307,7 +6352,7 @@
           <input type="${type || 'text'}" id="inst-${id}-${key}" value="${escHtml(d[key])}" class="w-full p-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
         </div>`;
       return `
-        <div class="bg-white rounded-xl border border-gray-200 p-4" id="inst-card-${id}">
+        <div class="bg-white rounded-xl border-2 border-blue-200 p-4" id="inst-card-${id}">
           <div class="grid grid-cols-2 gap-3">
             ${f('name', 'Tên thợ')}
             ${f('phone', 'Số điện thoại')}
@@ -6325,6 +6370,7 @@
           </div>
           <div class="flex justify-end gap-2 mt-3">
             <button onclick="installerAdminDelete('${slug}','${id}')" class="text-xs font-medium text-red-600 hover:text-red-700 px-3 py-1.5">Xóa</button>
+            <button onclick="installerToggleEdit('${id}')" class="text-xs font-medium text-gray-500 hover:text-gray-700 px-3 py-1.5">Hủy</button>
             <button onclick="installerAdminSave('${slug}','${id}')" class="text-xs font-semibold bg-blue-600 text-white px-4 py-1.5 rounded-lg hover:bg-blue-700">Lưu</button>
           </div>
         </div>`;
@@ -6352,6 +6398,7 @@
     function installerAdminAddNew(slug) {
       const provinceName = PROVINCES.find(p => provinceSlug(p) === slug) || '';
       const newRef = firebase.database().ref('installers/' + slug).push();
+      installerEditingIds.add(newRef.key);
       newRef.set({ name: '', phone: '', address: '', supportArea: provinceName ? [provinceName] : [], locksInstalled: null, standardPrice: '', note: '', createdAt: Date.now(), updatedAt: Date.now() })
         .then(() => recomputeInstallerCount(slug));
     }
@@ -6368,12 +6415,17 @@
         note: val('note').trim(),
         updatedAt: Date.now()
       };
-      firebase.database().ref('installers/' + slug + '/' + id).update(data);
+      firebase.database().ref('installers/' + slug + '/' + id).update(data).then(() => {
+        installerEditingIds.delete(id);
+        delete installerSupportAreaDraft[id];
+        renderInstallerProvinceEditor(installerAdminProvince);
+      });
     }
 
     function installerAdminDelete(slug, id) {
       if (!confirm('Xóa thợ này khỏi danh sách?')) return;
       firebase.database().ref('installers/' + slug + '/' + id).remove().then(() => recomputeInstallerCount(slug));
+      installerEditingIds.delete(id);
       delete installerSupportAreaDraft[id];
     }
 
