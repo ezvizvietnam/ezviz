@@ -563,6 +563,13 @@
                 <p class="text-green-800 font-medium text-lg">Chúc mừng cửa của bạn phù hợp để lắp khóa.</p>
               </div>
 
+              <div id="lock-result-core" class="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center hidden">
+                <div class="flex justify-center mb-4"><i data-lucide="alert-triangle" class="w-16 h-16 text-amber-500"></i></div>
+                <h2 class="text-2xl font-bold text-amber-700 mb-2">Lắp được, có thể phát sinh chi phí</h2>
+                <p class="text-amber-800 font-medium">Cửa lệch nhẹ so với tiêu chuẩn (trong khoảng 0,5-1cm) nên có thể cần thay lõi khóa. Liên hệ shop để được tư vấn chi phí phát sinh (nếu có).</p>
+                <a href="https://zalo.me/ezvizvietnam" target="_blank" rel="noopener noreferrer" class="inline-block mt-4 bg-white border border-amber-300 text-amber-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-amber-50 transition-colors"> Liên hệ tư vấn viên </a>
+              </div>
+
               <div id="lock-result-fail" class="bg-red-50 border border-red-200 rounded-2xl p-6 text-center hidden">
                 <div class="flex justify-center mb-4"><i data-lucide="x-circle" class="w-16 h-16 text-red-500"></i></div>
                 <h2 class="text-2xl font-bold text-red-700 mb-2">Chưa phù hợp</h2>
@@ -4511,14 +4518,38 @@
       { id: 'DL06Pro', name: 'DL06 Pro', type: 'alum', minThickness: 3.0, minDepth: 6, centerDistance: 3.5 },
     ];
 
-    const LOCK_GENERAL_TOLERANCE_CM = 0.5; // sai số cho phép chung khi đo (trừ hao đo bằng ảnh/tay)
+    const LOCK_GENERAL_TOLERANCE_CM = 0.5; // lệch trong khoảng này -> đạt chuẩn hẳn ("ok")
+    const LOCK_CORE_TIER_MAX_DEVIATION_CM = 1; // lệch quá khoảng này (cả 2 phía) -> không lắp được ("fail"); ở giữa 0.5-1cm -> lắp được nhưng phát sinh thay lõi ("core")
 
-    // Độ dày cửa và độ rộng bề mặt cửa có thể khoan là NGƯỠNG TỐI THIỂU, không phải số đo cố định:
-    // đo được càng lớn hơn tiêu chuẩn càng tốt, không có giới hạn trên, không bao giờ "fail" vì dư quá nhiều.
-    // Chỉ cần >= (tối thiểu - sai số cho phép) là đạt chuẩn; thiếu nhiều hơn mức sai số mới không đạt.
-    // (Khoảng cách tâm tay nắm thì khác — đó là số đo CỐ ĐỊNH theo từng model, xem checkLockHandleDistance()/camShowResult().)
+    // Độ dày cửa là NGƯỠNG TỐI THIỂU, không phải số đo cố định: đo được càng lớn hơn tiêu chuẩn càng tốt,
+    // không có giới hạn trên, không bao giờ "fail" vì dư quá nhiều. Chỉ cần >= (tối thiểu - sai số cho phép) là đạt.
     function lockMeetsMinimum(measured, minValue) {
       return measured >= (minValue - LOCK_GENERAL_TOLERANCE_CM);
+    }
+
+    // Độ rộng bề mặt cửa có thể khoan cũng là NGƯỠNG TỐI THIỂU (dư bao nhiêu cũng "ok", không giới hạn trên),
+    // nhưng khi THIẾU so với tiêu chuẩn thì chia 3 mức theo mức độ thiếu (chốt với chủ shop 2026-12-16):
+    // thiếu <=0.5cm -> 'ok' (đạt chuẩn); thiếu 0.5-1cm -> 'core' (lắp được, phát sinh thay lõi); thiếu >1cm -> 'fail'.
+    function lockDepthTier(measuredDepth, minDepth) {
+      const deficit = minDepth - measuredDepth; // dương = thiếu so với tiêu chuẩn
+      if (deficit <= LOCK_GENERAL_TOLERANCE_CM) return 'ok';
+      if (deficit <= LOCK_CORE_TIER_MAX_DEVIATION_CM) return 'core';
+      return 'fail';
+    }
+
+    // Khoảng cách tâm tay nắm là số đo CỐ ĐỊNH theo từng model (không phải ngưỡng tối thiểu) — lệch về
+    // CẢ 2 PHÍA đều tính như nhau, chia 3 mức theo cùng ngưỡng ±0.5cm / ±1cm ở trên.
+    function lockCenterTier(measuredDist, standardDist) {
+      const diff = Math.abs(measuredDist - standardDist);
+      if (diff <= LOCK_GENERAL_TOLERANCE_CM) return 'ok';
+      if (diff <= LOCK_CORE_TIER_MAX_DEVIATION_CM) return 'core';
+      return 'fail';
+    }
+
+    // Gộp 2 mức (độ sâu khoan + khoảng cách tâm) lại thành 1 kết quả chung: lấy mức XẤU HƠN trong 2 mức.
+    function worseLockTier(a, b) {
+      const rank = { ok: 0, core: 1, fail: 2 };
+      return rank[a] >= rank[b] ? a : b;
     }
 
     // PROVINCE DATA
@@ -4547,7 +4578,7 @@
     let currentVideoCategory = null;
 
     let lockState = {
-      step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, failReason: null
+      step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, failReason: null, depthTier: null
     };
 
     // ===== Đo cửa bằng camera (reverse-lookup: gợi ý mẫu khóa phù hợp, không cần chọn model trước) =====
@@ -5630,11 +5661,12 @@
 
       const model = lockState.selectedLockModel;
       const passThickness = lockMeetsMinimum(t, model.minThickness);
-      const passDepth = lockMeetsMinimum(d, model.minDepth);
-      if (!passThickness || !passDepth) {
+      const depthTier = lockDepthTier(d, model.minDepth);
+      if (!passThickness || depthTier === 'fail') {
         lockState.result = 'fail';
         lockState.step = 6;
       } else {
+        lockState.depthTier = depthTier;
         lockState.step = 4;
       }
       renderLockResult();
@@ -5650,8 +5682,8 @@
         lockState.failReason = 'newOnly';
         lockState.step = 6;
       } else if (status === 'new') {
-        // Cửa mới không cần đo khoảng cách tâm tay nắm — độ dày/độ sâu đã đạt ở bước trước là đủ.
-        lockState.result = 'success';
+        // Cửa mới không cần đo khoảng cách tâm tay nắm — kết quả theo mức của độ sâu khoan.
+        lockState.result = lockState.depthTier === 'ok' ? 'success' : 'core';
         lockState.step = 6;
       } else {
         lockState.step = 5;
@@ -5670,9 +5702,9 @@
       if (isNaN(hd)) return;
 
       const model = lockState.selectedLockModel;
-      // Khoảng cách tâm tay nắm là số đo CỐ ĐỊNH (không phải ngưỡng tối thiểu) — phải nằm trong sai số cho phép.
-      const centerOk = model.centerDistance != null && Math.abs(hd - model.centerDistance) <= LOCK_GENERAL_TOLERANCE_CM;
-      lockState.result = centerOk ? 'success' : 'fail';
+      const centerTier = lockCenterTier(hd, model.centerDistance);
+      const combined = worseLockTier(lockState.depthTier, centerTier);
+      lockState.result = combined === 'ok' ? 'success' : combined; // 'core' hoặc 'fail' giữ nguyên
       lockState.step = 6;
       renderLockResult();
       renderLockStep();
@@ -5680,11 +5712,15 @@
 
     function renderLockResult() {
       const successUI = document.getElementById('lock-result-success');
+      const coreUI = document.getElementById('lock-result-core');
       const failUI = document.getElementById('lock-result-fail');
       successUI.classList.add('hidden');
+      coreUI.classList.add('hidden');
       failUI.classList.add('hidden');
       if (lockState.result === 'success') {
         successUI.classList.remove('hidden');
+      } else if (lockState.result === 'core') {
+        coreUI.classList.remove('hidden');
       } else {
         if (lockState.failReason === 'newOnly') {
           document.getElementById('lock-result-fail-text').textContent = 'Mẫu khóa này chỉ khuyến khích lắp cho cửa mới, không khuyến khích lắp cho cửa cải tạo. Liên hệ shop để được tư vấn thêm.';
@@ -5696,7 +5732,7 @@
     }
 
     function resetLockTool() {
-      lockState = { step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, failReason: null };
+      lockState = { step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, failReason: null, depthTier: null };
       document.getElementById('lock-select').value = '';
       document.getElementById('lock-thickness').value = '';
       document.getElementById('lock-depth').value = '';
@@ -5929,16 +5965,20 @@
 
     // ===== kết quả: gợi ý các mẫu khóa phù hợp (dùng chung LOCK_MODELS/lockMeetsMinimum với wizard thủ công) =====
     function camShowResult() {
-      const matched = [];
+      const matchedOk = [];
+      const matchedCore = [];
       LOCK_MODELS.filter(m => m.type === camState.material).forEach(m => {
         if (m.newOnly && camState.status !== 'new') return; // DL03/DL04 chỉ khuyến khích cho cửa mới
         if (!lockMeetsMinimum(camState.thicknessCm, m.minThickness)) return;
-        if (!lockMeetsMinimum(camState.depthCm, m.minDepth)) return;
+        const depthTier = lockDepthTier(camState.depthCm, m.minDepth);
+        if (depthTier === 'fail') return;
+        let tier = depthTier;
         if (camState.status === 'retrofit' && m.centerDistance != null) {
-          const centerOk = Math.abs(camState.centerCm - m.centerDistance) <= LOCK_GENERAL_TOLERANCE_CM;
-          if (!centerOk) return;
+          const centerTier = lockCenterTier(camState.centerCm, m.centerDistance);
+          if (centerTier === 'fail') return;
+          tier = worseLockTier(tier, centerTier);
         }
-        matched.push(m);
+        if (tier === 'ok') matchedOk.push(m); else matchedCore.push(m);
       });
 
       const box = document.getElementById('camlock-step-result');
@@ -5951,17 +5991,25 @@
         <div class="text-gray-400">(sai số cho phép ±${LOCK_GENERAL_TOLERANCE_CM}cm do có chỉnh tay điểm đo)</div>
       </div>`;
 
-      if (matched.length) {
+      if (matchedOk.length) {
         html += `<div class="bg-green-50 border border-green-200 rounded-2xl p-6 text-center">
           <div class="flex justify-center mb-3"><i data-lucide="check-circle" class="w-12 h-12 text-green-500"></i></div>
-          <div class="font-bold text-green-700 mb-1">Cửa phù hợp để lắp đặt!</div>
-          <div class="text-sm text-green-800">Phù hợp các mẫu: <strong>${matched.map(m => m.name).join(', ')}</strong></div>
+          <div class="font-bold text-green-700 mb-1">Cửa hoàn hảo để lắp đặt!</div>
+          <div class="text-sm text-green-800">Phù hợp trực tiếp các mẫu: <strong>${matchedOk.map(m => m.name).join(', ')}</strong></div>
         </div>`;
-      } else {
+      }
+      if (matchedCore.length) {
+        html += `<div class="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center mt-3">
+          <div class="flex justify-center mb-3"><i data-lucide="alert-triangle" class="w-12 h-12 text-amber-500"></i></div>
+          <div class="font-bold text-amber-700 mb-1">Lắp được, có thể phát sinh chi phí thay lõi</div>
+          <div class="text-sm text-amber-800">Độ rộng bề mặt hoặc khoảng cách tâm lệch nhẹ (0,5-1cm) so với tiêu chuẩn: <strong>${matchedCore.map(m => m.name).join(', ')}</strong></div>
+        </div>`;
+      }
+      if (!matchedOk.length && !matchedCore.length) {
         html += `<div class="bg-red-50 border border-red-200 rounded-2xl p-6 text-center">
           <div class="flex justify-center mb-3"><i data-lucide="x-circle" class="w-12 h-12 text-red-500"></i></div>
           <div class="font-bold text-red-700 mb-1">Chưa có mẫu khóa nào phù hợp</div>
-          <div class="text-sm text-red-800">Độ dày, độ rộng có thể khoan, hoặc khoảng cách tâm tay nắm của cửa chưa đạt ngưỡng của các mẫu khóa ${camState.material === 'wood' ? 'cửa gỗ' : 'cửa nhôm'} hiện có.</div>
+          <div class="text-sm text-red-800">Độ dày, độ rộng có thể khoan, hoặc khoảng cách tâm tay nắm của cửa lệch quá nhiều so với ngưỡng của các mẫu khóa ${camState.material === 'wood' ? 'cửa gỗ' : 'cửa nhôm'} hiện có.</div>
         </div>`;
       }
       html += `<a href="https://zalo.me/ezvizvietnam" target="_blank" rel="noopener noreferrer" class="block text-center mt-4 bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors">Liên hệ tư vấn viên</a>`;
