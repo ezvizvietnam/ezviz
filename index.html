@@ -21,6 +21,9 @@
     .fade-in { animation: fadeIn 0.4s ease-out; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 
+    /* ===== CÔNG CỤ ĐO CỬA BẰNG CAMERA (tab-lock) ===== */
+    .camlock-canvas { touch-action: none; cursor: crosshair; max-width: 100%; height: auto; border-radius: 12px; display: block; }
+
     /* ===== ZALO BAR ===== */
     #app > div:first-child {
       background: linear-gradient(90deg, #eff6ff 0%, #dbeafe 50%, #eff6ff 100%) !important;
@@ -467,6 +470,21 @@
                   <i data-lucide="chevron-down" class="w-5 h-5"></i>
                 </div>
               </div>
+
+              <div class="flex items-center gap-3 my-1">
+                <div class="flex-1 h-px bg-gray-200"></div>
+                <span class="text-xs text-gray-400 font-medium">HOẶC</span>
+                <div class="flex-1 h-px bg-gray-200"></div>
+              </div>
+              <button onclick="startCamLockFlow()" type="button" class="w-full flex items-center gap-3 p-4 border-2 border-dashed border-blue-300 rounded-xl hover:bg-blue-50 transition-colors text-left">
+                <div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0">
+                  <i data-lucide="camera" class="w-5 h-5 text-blue-600"></i>
+                </div>
+                <div>
+                  <div class="font-semibold text-gray-800 text-sm">Chưa biết chọn khóa nào?</div>
+                  <div class="text-xs text-gray-500">Đo cửa bằng camera điện thoại, hệ thống sẽ gợi ý mẫu khóa phù hợp</div>
+                </div>
+              </button>
             </div>
 
             <!-- Step 2 -->
@@ -563,8 +581,74 @@
                 <i data-lucide="rotate-ccw" class="w-5 h-5 mr-2"></i> Kiểm tra cửa khác
               </button>
             </div>
+
+            <!-- Camera-based reverse-lookup flow: đo cửa bằng ảnh + thẻ chuẩn, gợi ý mẫu khóa phù hợp -->
+            <div id="camlock-wrapper" class="space-y-6 hidden">
+              <div id="camlock-step-material" class="space-y-4 fade-in hidden">
+                <h2 class="text-lg font-semibold text-gray-800">Cửa của bạn là chất liệu gì?</h2>
+                <div class="grid grid-cols-1 gap-3">
+                  <button onclick="camSetMaterial('wood')" class="flex items-center gap-3 p-4 border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 rounded-xl transition-all text-left">
+                    <i data-lucide="door-open" class="w-6 h-6 text-gray-400 flex-shrink-0"></i>
+                    <div>
+                      <div class="font-semibold text-gray-800">Cửa gỗ</div>
+                      <div class="text-xs text-gray-500">DL03, DL04, DL05, DL50FVS, Y2000, Y3000FVP, DL10, Y1000...</div>
+                    </div>
+                  </button>
+                  <button onclick="camSetMaterial('alum')" class="flex items-center gap-3 p-4 border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 rounded-xl transition-all text-left">
+                    <i data-lucide="door-closed" class="w-6 h-6 text-gray-400 flex-shrink-0"></i>
+                    <div>
+                      <div class="font-semibold text-gray-800">Cửa nhôm / cửa kính khung nhôm</div>
+                      <div class="text-xs text-gray-500">DL06, DL06 Pro</div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <div id="camlock-step-status" class="space-y-5 fade-in hidden">
+                <h2 class="text-lg font-semibold text-gray-800 text-center mb-2">Cửa của bạn thuộc loại nào?</h2>
+                <div class="grid grid-cols-1 gap-4">
+                  <button onclick="camSetStatus('new')" class="flex flex-col items-center justify-center p-6 border-2 border-gray-200 hover:border-blue-500 rounded-2xl transition-all group hover:bg-blue-50">
+                    <i data-lucide="door-open" class="w-10 h-10 text-gray-400 group-hover:text-blue-500 mb-2"></i>
+                    <span class="font-semibold text-gray-700 group-hover:text-blue-600">1. Cửa mới</span>
+                    <span class="text-xs text-gray-500 mt-1">(Chưa từng đục đẽo hay lắp khóa)</span>
+                  </button>
+                  <button onclick="camSetStatus('retrofit')" class="flex flex-col items-center justify-center p-6 border-2 border-gray-200 hover:border-blue-500 rounded-2xl transition-all group hover:bg-blue-50">
+                    <i data-lucide="alert-circle" class="w-10 h-10 text-gray-400 group-hover:text-blue-500 mb-2"></i>
+                    <span class="font-semibold text-gray-700 group-hover:text-blue-600">2. Cửa cải tạo</span>
+                    <span class="text-xs text-gray-500 mt-1">(Đã có khóa cũ, cần đo thêm khoảng cách tâm tay nắm)</span>
+                  </button>
+                </div>
+              </div>
+
+              <div id="camlock-step-thickness" class="space-y-4 fade-in hidden">
+                <h2 class="text-lg font-semibold text-gray-800 flex items-center"><i data-lucide="ruler" class="w-5 h-5 mr-2 text-blue-500"></i> Đo độ dày cửa</h2>
+                <p class="text-xs text-gray-500">Chụp cạnh cửa (mép cửa khi mở ra), đặt thẻ ATM/CCCD áp sát để làm chuẩn.</p>
+                <div id="camlock-meas-thickness"></div>
+              </div>
+
+              <div id="camlock-step-depth" class="space-y-4 fade-in hidden">
+                <h2 class="text-lg font-semibold text-gray-800 flex items-center"><i data-lucide="ruler" class="w-5 h-5 mr-2 text-blue-500"></i> Đo độ rộng bề mặt cửa có thể khoan đến</h2>
+                <p class="text-xs text-gray-500">Chụp mép trên (hoặc mép cạnh) của cửa để thấy rõ bề rộng thanh cửa tại vị trí lắp khóa, đặt thẻ áp sát để làm chuẩn.</p>
+                <div id="camlock-meas-depth"></div>
+              </div>
+
+              <div id="camlock-step-center" class="space-y-4 fade-in hidden">
+                <h2 class="text-lg font-semibold text-gray-800 flex items-center"><i data-lucide="ruler" class="w-5 h-5 mr-2 text-blue-500"></i> Đo khoảng cách từ mép cửa đến tâm tay nắm</h2>
+                <p class="text-xs text-gray-500">Chỉ cần đo mục này vì cửa của bạn là cửa cải tạo (đã có lỗ khóa cũ).</p>
+                <div id="camlock-meas-center"></div>
+              </div>
+
+              <div id="camlock-step-result" class="space-y-4 fade-in hidden"></div>
+
+              <div class="pt-2 border-t border-gray-100 flex justify-between">
+                <button id="camlock-back-btn" class="text-sm text-gray-400 hover:text-gray-600 flex items-center gap-1"></button>
+                <button onclick="camResetAll()" class="text-sm text-gray-400 hover:text-gray-600 flex items-center gap-1">
+                  <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Làm lại từ đầu
+                </button>
+              </div>
+            </div>
           </div>
-          
+
           <div class="bg-gray-100 p-3 text-center text-xs text-gray-400 border-t border-gray-200" id="lock-progress">Bước 1/6</div>
         </div>
       </div>
@@ -4480,6 +4564,14 @@
       step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, depthStatus: null, failReason: null
     };
 
+    // ===== Đo cửa bằng camera (reverse-lookup: gợi ý mẫu khóa phù hợp, không cần chọn model trước) =====
+    let lockMode = 'manual'; // 'manual' (chọn dòng khóa trước) | 'camera' (đo cửa, hệ thống gợi ý khóa phù hợp)
+    const CARD_LONG_EDGE_MM = 85.6; // CCCD / thẻ ATM chuẩn ISO/IEC 7810 ID-1, dùng làm vật chuẩn tỷ lệ
+    const CAMLOCK_STEPS = ['material', 'status', 'thickness', 'depth', 'center', 'result'];
+    let camState = { material: null, status: null, thicknessCm: null, depthCm: null, centerCm: null, currentStep: 'material', order: [] };
+    const camPT = {}; // lưu ảnh + điểm chạm + trạng thái kéo của từng ô đo (key = containerId)
+    const CAMLOCK_DRAG_HIT_RADIUS = 20; // bán kính (canvas px) để bắt trúng 1 điểm khi chạm, cho phép kéo chỉnh tay
+
     // DEFAULT CONFIG
     const defaultConfig = {
       site_title: "Hieutech",
@@ -5491,9 +5583,32 @@
     function renderLockStep() {
       for(let i=1; i<=6; i++) {
         const el = document.getElementById('lock-step-' + i);
-        if(el) el.classList.toggle('hidden', lockState.step !== i);
+        if(el) el.classList.toggle('hidden', lockMode !== 'manual' || lockState.step !== i);
       }
-      document.getElementById('lock-progress').innerText = `Bước ${lockState.step}/6`;
+
+      const camWrapper = document.getElementById('camlock-wrapper');
+      if (camWrapper) camWrapper.classList.toggle('hidden', lockMode !== 'camera');
+      CAMLOCK_STEPS.forEach(s => {
+        const el = document.getElementById('camlock-step-' + s);
+        if (el) el.classList.toggle('hidden', lockMode !== 'camera' || camState.currentStep !== s);
+      });
+      const backBtn = document.getElementById('camlock-back-btn');
+      if (backBtn) {
+        if (camState.order.length > 1) {
+          backBtn.innerHTML = '<i data-lucide="arrow-left" class="w-4 h-4"></i> Quay lại';
+          backBtn.onclick = camGoBack;
+        } else {
+          backBtn.innerHTML = '<i data-lucide="arrow-left" class="w-4 h-4"></i> Quay lại chọn khóa thủ công';
+          backBtn.onclick = exitCamLockFlow;
+        }
+      }
+
+      if (lockMode === 'manual') {
+        document.getElementById('lock-progress').innerText = `Bước ${lockState.step}/6`;
+      } else {
+        const idx = CAMLOCK_STEPS.indexOf(camState.currentStep) + 1;
+        document.getElementById('lock-progress').innerText = `Đo bằng camera · Bước ${idx}/${CAMLOCK_STEPS.length}`;
+      }
       lucide.createIcons();
     }
 
@@ -5612,6 +5727,281 @@
       document.getElementById('btn-lock-dim').disabled = true;
       document.getElementById('btn-lock-dist').disabled = true;
       renderLockStep();
+    }
+
+    // ===== Đo cửa bằng camera: điều hướng bước =====
+    function startCamLockFlow() {
+      lockMode = 'camera';
+      camResetAll();
+    }
+
+    function exitCamLockFlow() {
+      lockMode = 'manual';
+      renderLockStep();
+    }
+
+    function camGoTo(id) {
+      camState.order.push(id);
+      camState.currentStep = id;
+      renderLockStep();
+    }
+
+    function camGoBack() {
+      if (camState.order.length < 2) { exitCamLockFlow(); return; }
+      camState.order.pop();
+      camState.currentStep = camState.order[camState.order.length - 1];
+      renderLockStep();
+    }
+
+    function camResetAll() {
+      camState.material = camState.status = camState.thicknessCm = camState.depthCm = camState.centerCm = null;
+      camState.order = ['material'];
+      camState.currentStep = 'material';
+      camBuildMeasurer('camlock-meas-thickness', 'thickness');
+      camBuildMeasurer('camlock-meas-depth', 'depth');
+      camBuildMeasurer('camlock-meas-center', 'center');
+      renderLockStep();
+    }
+
+    function camSetMaterial(m) {
+      camState.material = m;
+      // dựng lại để chọn đúng bộ ảnh mẫu theo chất liệu vừa chọn
+      camBuildMeasurer('camlock-meas-thickness', 'thickness');
+      camBuildMeasurer('camlock-meas-depth', 'depth');
+      camBuildMeasurer('camlock-meas-center', 'center');
+      camGoTo('status');
+    }
+
+    function camSetStatus(s) {
+      camState.status = s;
+      camGoTo('thickness');
+    }
+
+    // ===== bộ đo bằng ảnh + thẻ chuẩn (chạm để đặt điểm, kéo để chỉnh tay) =====
+    function camSampleImgFor(key) {
+      const folder = camState.material === 'alum' ? 'alum' : 'wood';
+      return `lock-samples/${folder}-${key}.jpg`;
+    }
+
+    function camBuildMeasurer(containerId, key) {
+      const c = document.getElementById(containerId);
+      if (!c) return;
+      const sampleImg = camSampleImgFor(key);
+      c.innerHTML = `
+        <div class="border border-dashed border-gray-300 rounded-xl p-2 flex items-center gap-2 bg-gray-50">
+          <img src="${sampleImg}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'"
+               class="w-16 h-16 object-cover rounded-lg flex-shrink-0" alt="Ảnh mẫu">
+          <div class="w-16 h-16 rounded-lg bg-gray-200 flex-shrink-0 items-center justify-center text-gray-400 text-[10px] text-center leading-tight hidden">Chưa có<br>ảnh mẫu</div>
+          <p class="text-[11px] text-gray-500 leading-snug">📌 Ảnh mẫu minh họa cách chụp đúng cho bước này.</p>
+        </div>
+        <div class="bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-600 leading-relaxed mt-2">
+          Đặt <strong>thẻ ATM/CCCD</strong> áp sát, song song với mép cần đo, cùng mặt phẳng với cửa (không nghiêng, không xa gần khác nhau) rồi chụp ảnh.
+        </div>
+        <label class="block w-full text-center bg-blue-50 border-2 border-dashed border-blue-300 rounded-xl p-5 cursor-pointer hover:bg-blue-100 mt-3">
+          <div class="text-3xl mb-1">📷</div>
+          <div class="text-sm font-medium text-blue-700">Chụp ảnh / chọn ảnh</div>
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="camOnPhoto(event, '${containerId}', '${key}')">
+        </label>
+        <div id="${containerId}-canvasWrap" class="hidden mt-3 space-y-2">
+          <p id="${containerId}-hint" class="text-sm font-medium text-blue-700"></p>
+          <canvas id="${containerId}-canvas" class="camlock-canvas"></canvas>
+          <div class="flex gap-2">
+            <button onclick="camBuildMeasurer('${containerId}','${key}')" class="flex-1 text-xs bg-gray-100 hover:bg-gray-200 rounded-lg py-2">Chụp lại</button>
+          </div>
+        </div>
+        <div id="${containerId}-result" class="hidden mt-3">
+          <label class="block text-xs text-gray-500 mb-1">Kết quả đo được (cm) — có thể sửa tay nếu thấy lệch:</label>
+          <input type="number" step="0.1" id="${containerId}-value" class="w-full p-3 border border-gray-300 rounded-xl text-center font-medium focus:ring-2 focus:ring-blue-500 outline-none">
+          <p id="${containerId}-error" class="text-xs text-red-600 mt-1 hidden">Giá trị đo chưa hợp lệ, vui lòng kiểm tra lại.</p>
+          <button onclick="camConfirmMeasure('${containerId}','${key}')" class="w-full mt-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl transition-colors">Xác nhận, tiếp tục</button>
+        </div>
+      `;
+    }
+
+    function camOnPhoto(evt, containerId, key) {
+      const file = evt.target.files[0];
+      if (!file) return;
+      const img = new Image();
+      const reader = new FileReader();
+      reader.onload = e => { img.src = e.target.result; };
+      reader.readAsDataURL(file);
+      img.onload = () => {
+        const canvas = document.getElementById(containerId + '-canvas');
+        const maxW = 460;
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        camPT[containerId] = { pts: [], img, ctx: canvas.getContext('2d'), canvas, dragIdx: -1 };
+        camRedraw(containerId); // vẽ ảnh nền lần đầu
+        document.getElementById(containerId + '-canvasWrap').classList.remove('hidden');
+        document.getElementById(containerId + '-result').classList.add('hidden');
+        camSetHint(containerId, '① Chạm 2 đầu cạnh DÀI của thẻ (85.6mm)');
+        canvas.onpointerdown = (ev) => camOnPointerDown(ev, containerId, key);
+        canvas.onpointermove = (ev) => camOnPointerMove(ev, containerId, key);
+        canvas.onpointerup = canvas.onpointercancel = (ev) => camOnPointerUp(ev, containerId);
+        lucide.createIcons();
+      };
+    }
+
+    function camSetHint(containerId, text) {
+      document.getElementById(containerId + '-hint').textContent = text;
+    }
+
+    function camDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+    function camToCanvasXY(ev, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (ev.clientX - rect.left) * (canvas.width / rect.width),
+        y: (ev.clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
+
+    // Vẽ lại TOÀN BỘ canvas mỗi lần: ảnh nền trước, rồi mới đến điểm/đường — nếu không làm vậy,
+    // điểm cũ ở vị trí trước khi kéo sẽ không bị xoá, tạo thành vệt nhiều điểm trên ảnh.
+    function camRedraw(containerId) {
+      const st = camPT[containerId];
+      const ctx = st.ctx;
+      ctx.clearRect(0, 0, st.canvas.width, st.canvas.height);
+      ctx.drawImage(st.img, 0, 0, st.canvas.width, st.canvas.height);
+      for (let i = 0; i < st.pts.length; i++) {
+        const p = st.pts[i];
+        ctx.fillStyle = i < 2 ? '#2563eb' : '#dc2626';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+      }
+      if (st.pts.length >= 2) {
+        ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(st.pts[0].x, st.pts[0].y); ctx.lineTo(st.pts[1].x, st.pts[1].y); ctx.stroke();
+      }
+      if (st.pts.length >= 4) {
+        ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(st.pts[2].x, st.pts[2].y); ctx.lineTo(st.pts[3].x, st.pts[3].y); ctx.stroke();
+      }
+    }
+
+    function camComputeAndShow(containerId) {
+      const st = camPT[containerId];
+      const refPx = camDist(st.pts[0], st.pts[1]);
+      const measurePx = camDist(st.pts[2], st.pts[3]);
+      const mmPerPx = CARD_LONG_EDGE_MM / refPx;
+      const cm = (measurePx * mmPerPx / 10);
+      camSetHint(containerId, `Kết quả đo: ${cm.toFixed(1)} cm — có thể kéo các chấm xanh/đỏ để chỉnh lại cho chính xác hơn`);
+      document.getElementById(containerId + '-result').classList.remove('hidden');
+      document.getElementById(containerId + '-value').value = cm.toFixed(1);
+    }
+
+    function camOnPointerDown(ev, containerId, key) {
+      const st = camPT[containerId];
+      const { x, y } = camToCanvasXY(ev, st.canvas);
+      let idx = -1, minD = CAMLOCK_DRAG_HIT_RADIUS;
+      for (let i = 0; i < st.pts.length; i++) {
+        const d = camDist(st.pts[i], { x, y });
+        if (d < minD) { minD = d; idx = i; }
+      }
+      if (idx >= 0) {
+        st.dragIdx = idx;
+        st.canvas.setPointerCapture(ev.pointerId);
+      } else if (st.pts.length < 4) {
+        st.pts.push({ x, y });
+        camRedraw(containerId);
+        if (st.pts.length === 2) {
+          camSetHint(containerId, '② Chạm 2 điểm cần đo trên cửa');
+        } else if (st.pts.length === 4) {
+          camComputeAndShow(containerId);
+        }
+      }
+    }
+
+    function camOnPointerMove(ev, containerId, key) {
+      const st = camPT[containerId];
+      if (st.dragIdx < 0) return;
+      const { x, y } = camToCanvasXY(ev, st.canvas);
+      st.pts[st.dragIdx] = {
+        x: Math.max(0, Math.min(st.canvas.width, x)),
+        y: Math.max(0, Math.min(st.canvas.height, y))
+      };
+      camRedraw(containerId);
+      if (st.pts.length === 4) camComputeAndShow(containerId);
+    }
+
+    function camOnPointerUp(ev, containerId) {
+      const st = camPT[containerId];
+      if (st.dragIdx >= 0 && ev.pointerId !== undefined) {
+        try { st.canvas.releasePointerCapture(ev.pointerId); } catch (e) {}
+      }
+      st.dragIdx = -1;
+    }
+
+    function camConfirmMeasure(containerId, key) {
+      const errEl = document.getElementById(containerId + '-error');
+      const v = parseFloat(document.getElementById(containerId + '-value').value.replace(',', '.'));
+      if (isNaN(v) || v <= 0) { errEl.classList.remove('hidden'); return; }
+      errEl.classList.add('hidden');
+      if (key === 'thickness') {
+        camState.thicknessCm = v;
+        camGoTo('depth');
+      } else if (key === 'depth') {
+        camState.depthCm = v;
+        if (camState.status === 'retrofit') camGoTo('center'); else camShowResult();
+      } else if (key === 'center') {
+        camState.centerCm = v;
+        camShowResult();
+      }
+    }
+
+    // ===== kết quả: gợi ý các mẫu khóa phù hợp (dùng chung LOCK_MODELS/lockDepthStatus với wizard thủ công) =====
+    function camShowResult() {
+      const perfect = [];
+      const needsCore = [];
+      LOCK_MODELS.filter(m => m.type === camState.material).forEach(m => {
+        if (m.newOnly && camState.status !== 'new') return; // DL03/DL04 chỉ khuyến khích cho cửa mới
+        const passThickness = camState.thicknessCm >= (m.minThickness - LOCK_GENERAL_TOLERANCE_CM);
+        if (!passThickness) return;
+        const dStatus = lockDepthStatus(camState.depthCm, m);
+        if (dStatus === 'fail') return;
+        let centerOk = true;
+        if (camState.status === 'retrofit' && m.centerDistance != null) {
+          centerOk = Math.abs(camState.centerCm - m.centerDistance) <= LOCK_GENERAL_TOLERANCE_CM;
+        }
+        if (dStatus === 'ok' && centerOk) perfect.push(m); else needsCore.push(m);
+      });
+
+      const box = document.getElementById('camlock-step-result');
+      let html = `<div class="bg-gray-50 rounded-xl p-3 text-xs text-gray-600 space-y-1 mb-2">
+        <div>Chất liệu cửa: <strong>${camState.material === 'wood' ? 'Gỗ' : 'Nhôm'}</strong></div>
+        <div>Tình trạng cửa: <strong>${camState.status === 'new' ? 'Cửa mới' : 'Cửa cải tạo'}</strong></div>
+        <div>Độ dày đo được: <strong>${camState.thicknessCm} cm</strong></div>
+        <div>Độ rộng bề mặt có thể khoan: <strong>${camState.depthCm} cm</strong></div>
+        ${camState.status === 'retrofit' ? `<div>Khoảng cách tâm tay nắm: <strong>${camState.centerCm} cm</strong></div>` : ''}
+        <div class="text-gray-400">(sai số cho phép ±${LOCK_GENERAL_TOLERANCE_CM}cm do có chỉnh tay điểm đo)</div>
+      </div>`;
+
+      if (perfect.length) {
+        html += `<div class="bg-green-50 border border-green-200 rounded-2xl p-6 text-center">
+          <div class="flex justify-center mb-3"><i data-lucide="check-circle" class="w-12 h-12 text-green-500"></i></div>
+          <div class="font-bold text-green-700 mb-1">Cửa hoàn hảo để lắp đặt!</div>
+          <div class="text-sm text-green-800">Phù hợp trực tiếp các mẫu: <strong>${perfect.map(m => m.name).join(', ')}</strong></div>
+        </div>`;
+      }
+      if (needsCore.length) {
+        html += `<div class="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center mt-3">
+          <div class="flex justify-center mb-3"><i data-lucide="alert-triangle" class="w-12 h-12 text-amber-500"></i></div>
+          <div class="font-bold text-amber-700 mb-1">Lắp được, có thể phát sinh chi phí thay lõi</div>
+          <div class="text-sm text-amber-800">Độ rộng bề mặt hoặc khoảng cách tâm lệch nhẹ so với tiêu chuẩn: <strong>${needsCore.map(m => m.name).join(', ')}</strong></div>
+        </div>`;
+      }
+      if (!perfect.length && !needsCore.length) {
+        html += `<div class="bg-red-50 border border-red-200 rounded-2xl p-6 text-center">
+          <div class="flex justify-center mb-3"><i data-lucide="x-circle" class="w-12 h-12 text-red-500"></i></div>
+          <div class="font-bold text-red-700 mb-1">Chưa có mẫu khóa nào phù hợp</div>
+          <div class="text-sm text-red-800">Độ dày hoặc độ rộng có thể khoan của cửa lệch quá nhiều so với ngưỡng của các mẫu khóa ${camState.material === 'wood' ? 'cửa gỗ' : 'cửa nhôm'} hiện có.</div>
+        </div>`;
+      }
+      html += `<a href="https://zalo.me/ezvizvietnam" target="_blank" rel="noopener noreferrer" class="block text-center mt-4 bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors">Liên hệ tư vấn viên</a>`;
+
+      box.innerHTML = html;
+      camGoTo('result');
     }
 
     // INSTALLER SEARCH
