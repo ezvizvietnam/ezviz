@@ -545,10 +545,17 @@
                 <p class="text-green-800 font-medium text-lg">Chúc mừng cửa của bạn phù hợp để lắp khóa.</p>
               </div>
 
+              <div id="lock-result-core" class="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center hidden">
+                <div class="flex justify-center mb-4"><i data-lucide="alert-triangle" class="w-16 h-16 text-amber-500"></i></div>
+                <h2 class="text-2xl font-bold text-amber-700 mb-2">Lắp được, có thể phát sinh chi phí</h2>
+                <p class="text-amber-800 font-medium" id="lock-result-core-text">Cửa đạt độ dày và độ rộng bề mặt tối thiểu, nhưng kích thước lệch nhẹ so với tiêu chuẩn nên có thể cần thay lõi khóa. Liên hệ shop để được tư vấn chi phí phát sinh (nếu có).</p>
+                <a href="https://zalo.me/ezvizvietnam" target="_blank" rel="noopener noreferrer" class="inline-block mt-4 bg-white border border-amber-300 text-amber-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-amber-50 transition-colors"> Liên hệ tư vấn viên </a>
+              </div>
+
               <div id="lock-result-fail" class="bg-red-50 border border-red-200 rounded-2xl p-6 text-center hidden">
                 <div class="flex justify-center mb-4"><i data-lucide="x-circle" class="w-16 h-16 text-red-500"></i></div>
                 <h2 class="text-2xl font-bold text-red-700 mb-2">Chưa phù hợp</h2>
-                <p class="text-red-800 font-medium">Cửa không phù hợp để lắp khóa hoặc có thể phát sinh thay lõi, liên hệ shop để biết chi tiết.</p>
+                <p class="text-red-800 font-medium" id="lock-result-fail-text">Cửa không phù hợp để lắp khóa này, liên hệ shop để biết chi tiết.</p>
                 <a href="https://zalo.me/ezvizvietnam" target="_blank" rel="noopener noreferrer" class="inline-block mt-4 bg-white border border-red-300 text-red-600 px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-50 transition-colors"> Liên hệ tư vấn viên </a>
               </div>
 
@@ -641,7 +648,7 @@
               <div class="text-xs text-gray-500 mt-0.5">Gửi yêu cầu để được cấp mã QR kích hoạt thiết bị</div>
             </div>
           </a>
-          <a href="https://docs.google.com/forms/d/e/1FAIpQLSe-wNB7CXLQj-zxDsUyo2CXc1GbSyIRrGKWCjWiuKFZt-dcAQ/viewform?usp=header" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 p-4 rounded-xl border-2 border-gray-200 hover:border-red-500 hover:bg-red-50 transition-all">
+          <a href="https://docs.google.com/forms/d/e/1FAIpQLSdTDzZHPODN8BpVN0eXzkArM63hoWPe0eKQhUoQbYD4UOWIog/viewform?usp=send_form" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 p-4 rounded-xl border-2 border-gray-200 hover:border-red-500 hover:bg-red-50 transition-all">
             <div class="w-10 h-10 rounded-lg bg-red-50 flex items-center justify-center flex-shrink-0">
               <i data-lucide="user-x" class="w-5 h-5 text-red-600"></i>
             </div>
@@ -4404,23 +4411,45 @@
     // LOCK DATA
     // minThickness/minDepth/centerDistance tính bằng cm. centerDistance = khoảng cách tâm tay nắm đến lõi khóa
     // (dùng để kiểm tra cửa cải tạo), tolerance = sai số cho phép quanh centerDistance.
+    // Ngưỡng lắp đặt theo chủ shop chốt 2026-12-15 (thay cho bộ số cũ theo từng model lẻ tẻ bên trên)
     const LOCK_MODELS = [
-      { id: 'DL05', name: 'DL05', type: 'wood', minThickness: 3.0, minDepth: 9.9, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'DL50FVS', name: 'DL50FVS', type: 'wood', minThickness: 3.0, minDepth: 9.9, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'Y2000', name: 'Y2000', type: 'wood', minThickness: 3.0, minDepth: 9.9, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'Y3000FVP', name: 'Y3000FVP', type: 'wood', minThickness: 3.0, minDepth: 9.9, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'DL20FVS', name: 'DL20FVS', type: 'wood', minThickness: 3.0, minDepth: 9.9, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'DL04', name: 'DL04 Series', type: 'wood', minThickness: 3.0, minDepth: 9.9, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'DL03', name: 'DL03 Series', type: 'wood', minThickness: 3.0, minDepth: 9.9, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'DL06', name: 'DL06', type: 'alum', minThickness: 3.0, minDepth: 7.0, centerDistance: 3.5, tolerance: 0.2 },
-      { id: 'DL06Pro', name: 'DL06 Pro', type: 'alum', minThickness: 3.0, minDepth: 7.0, centerDistance: 3.5, tolerance: 0.2 },
-      { id: 'Y2000FVS', name: 'Y2000FVS', type: 'wood', minThickness: 3.4, minDepth: 10, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'Y2000F', name: 'Y2000F', type: 'wood', minThickness: 3.4, minDepth: 10, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'DL20F', name: 'DL20F', type: 'wood', minThickness: 3.4, minDepth: 10, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'DL50FVX', name: 'DL50FVX', type: 'wood', minThickness: 3.4, minDepth: 10, centerDistance: 6.0, tolerance: 0.3 },
-      { id: 'Y1000', name: 'Y1000', type: 'wood', minThickness: 3.4, minDepth: 7, centerDistance: 5.0, tolerance: 0.3 },
-      { id: 'DL10', name: 'DL10', type: 'wood', minThickness: 3.4, minDepth: 7, centerDistance: 5.0, tolerance: 0.3 },
+      // DL03 / DL04: chỉ khuyến khích lắp cho CỬA MỚI — không áp dụng mức "phát sinh thay lõi"
+      { id: 'DL03', name: 'DL03 Series', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: null, newOnly: true },
+      { id: 'DL04', name: 'DL04 Series', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: null, newOnly: true },
+      // DL10 / Y1000
+      { id: 'DL10', name: 'DL10', type: 'wood', minThickness: 3.0, minDepth: 8, centerDistance: 5.0 },
+      { id: 'Y1000', name: 'Y1000', type: 'wood', minThickness: 3.0, minDepth: 8, centerDistance: 5.0 },
+      // Khóa cửa gỗ khác
+      { id: 'DL05', name: 'DL05', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: 6.0 },
+      { id: 'DL50FVS', name: 'DL50FVS', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: 6.0 },
+      { id: 'Y2000', name: 'Y2000', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: 6.0 },
+      { id: 'Y3000FVP', name: 'Y3000FVP', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: 6.0 },
+      { id: 'DL20FVS', name: 'DL20FVS', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: 6.0 },
+      { id: 'Y2000FVS', name: 'Y2000FVS', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: 6.0 },
+      { id: 'Y2000F', name: 'Y2000F', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: 6.0 },
+      { id: 'DL20F', name: 'DL20F', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: 6.0 },
+      { id: 'DL50FVX', name: 'DL50FVX', type: 'wood', minThickness: 3.0, minDepth: 11, centerDistance: 6.0 },
+      // Khóa cửa nhôm
+      { id: 'DL06', name: 'DL06', type: 'alum', minThickness: 3.0, minDepth: 6, centerDistance: 3.5 },
+      { id: 'DL06Pro', name: 'DL06 Pro', type: 'alum', minThickness: 3.0, minDepth: 6, centerDistance: 3.5 },
     ];
+
+    const LOCK_GENERAL_TOLERANCE_CM = 0.5; // sai số cho phép chung khi đo thủ công
+    // 2 dòng khóa gỗ KHÔNG áp dụng mức "phát sinh thay lõi" cho độ rộng bề mặt cửa
+    const LOCK_DEPTH_CORE_TIER_EXCLUDED_IDS = new Set(['DL03', 'DL04']);
+
+    // Đánh giá độ rộng bề mặt cửa so với kích thước tối thiểu của model:
+    // - lệch trong ±0.5cm -> 'ok' (đạt chuẩn)
+    // - khóa nhôm, và khóa gỗ trừ DL03/DL04: thiếu <1cm hoặc dư <=1.5cm -> 'core' (lắp được, phát sinh thay lõi)
+    // - DL03/DL04: không có mức "thay lõi", dư bao nhiêu cũng OK, chỉ cần không hụt quá 0.5cm
+    // - ngoài các khoảng trên -> 'fail'
+    function lockDepthStatus(measuredDepth, model) {
+      const diff = measuredDepth - model.minDepth;
+      if (Math.abs(diff) <= LOCK_GENERAL_TOLERANCE_CM) return 'ok';
+      const hasCoreTier = model.type === 'alum' || !LOCK_DEPTH_CORE_TIER_EXCLUDED_IDS.has(model.id);
+      if (!hasCoreTier) return diff > LOCK_GENERAL_TOLERANCE_CM ? 'ok' : 'fail';
+      return (diff >= -1 && diff <= 1.5) ? 'core' : 'fail';
+    }
 
     // PROVINCE DATA
     const PROVINCES = [
@@ -4448,7 +4477,7 @@
     let currentVideoCategory = null;
 
     let lockState = {
-      step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null
+      step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, depthStatus: null, failReason: null
     };
 
     // DEFAULT CONFIG
@@ -5499,7 +5528,10 @@
       if (isNaN(t) || isNaN(d)) return;
 
       const model = lockState.selectedLockModel;
-      if (t < model.minThickness || d < model.minDepth) {
+      const passThickness = t >= (model.minThickness - LOCK_GENERAL_TOLERANCE_CM);
+      const dStatus = lockDepthStatus(d, model);
+      lockState.depthStatus = dStatus;
+      if (!passThickness || dStatus === 'fail') {
         lockState.result = 'fail';
         lockState.step = 6;
       } else {
@@ -5511,8 +5543,14 @@
 
     function selectDoorStatus(status) {
       lockState.doorStatus = status;
-      if (status === 'new') {
-        lockState.result = 'success';
+      const model = lockState.selectedLockModel;
+      if (model.newOnly && status === 'retrofit') {
+        // DL03/DL04 chỉ khuyến khích lắp cho cửa mới, không hỗ trợ đánh giá cửa cải tạo
+        lockState.result = 'fail';
+        lockState.failReason = 'newOnly';
+        lockState.step = 6;
+      } else if (status === 'new') {
+        lockState.result = lockState.depthStatus === 'core' ? 'core' : 'success';
         lockState.step = 6;
       } else {
         lockState.step = 5;
@@ -5531,8 +5569,11 @@
       if (isNaN(hd)) return;
 
       const model = lockState.selectedLockModel;
-      if (hd > model.centerDistance - model.tolerance && hd < model.centerDistance + model.tolerance) {
+      const centerOk = model.centerDistance != null && Math.abs(hd - model.centerDistance) <= LOCK_GENERAL_TOLERANCE_CM;
+      if (lockState.depthStatus === 'ok' && centerOk) {
         lockState.result = 'success';
+      } else if (lockState.depthStatus === 'core' || !centerOk) {
+        lockState.result = 'core';
       } else {
         lockState.result = 'fail';
       }
@@ -5543,18 +5584,27 @@
 
     function renderLockResult() {
       const successUI = document.getElementById('lock-result-success');
+      const coreUI = document.getElementById('lock-result-core');
       const failUI = document.getElementById('lock-result-fail');
+      successUI.classList.add('hidden');
+      coreUI.classList.add('hidden');
+      failUI.classList.add('hidden');
       if (lockState.result === 'success') {
         successUI.classList.remove('hidden');
-        failUI.classList.add('hidden');
+      } else if (lockState.result === 'core') {
+        coreUI.classList.remove('hidden');
       } else {
-        successUI.classList.add('hidden');
+        if (lockState.failReason === 'newOnly') {
+          document.getElementById('lock-result-fail-text').textContent = 'Mẫu khóa này chỉ khuyến khích lắp cho cửa mới, không khuyến khích lắp cho cửa cải tạo. Liên hệ shop để được tư vấn thêm.';
+        } else {
+          document.getElementById('lock-result-fail-text').textContent = 'Cửa không phù hợp để lắp khóa này, liên hệ shop để biết chi tiết.';
+        }
         failUI.classList.remove('hidden');
       }
     }
 
     function resetLockTool() {
-      lockState = { step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null };
+      lockState = { step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, depthStatus: null, failReason: null };
       document.getElementById('lock-select').value = '';
       document.getElementById('lock-thickness').value = '';
       document.getElementById('lock-depth').value = '';
