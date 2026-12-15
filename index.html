@@ -4622,6 +4622,13 @@
     function escHtml(s) {
       return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
+    // Chuẩn hóa chuỗi để so khớp tìm kiếm không phân biệt dấu tiếng Việt (gõ không dấu vẫn tìm được) —
+    // dùng cho mọi ô tìm kiếm trong trang, không chỉ riêng tỉnh thành.
+    function normalizeSearchText(s) {
+      return String(s == null ? '' : s)
+        .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd')
+        .toLowerCase();
+    }
 
     // STATE
     let activeTab = 'faq';
@@ -4818,9 +4825,10 @@
     function renderCatalogList() {
       catalogSection = 'list';
       const container = document.getElementById('tab-catalog');
+      const catalogSearchTerm = normalizeSearchText(currentCatalogSearchQuery);
       const filteredProducts = ezvizProducts.filter(p =>
-        p.name.toLowerCase().includes(currentCatalogSearchQuery.toLowerCase()) ||
-        p.category.toLowerCase().includes(currentCatalogSearchQuery.toLowerCase())
+        normalizeSearchText(p.name).includes(catalogSearchTerm) ||
+        normalizeSearchText(p.category).includes(catalogSearchTerm)
       );
 
       const groups = CATALOG_TYPE_ORDER
@@ -4955,10 +4963,10 @@
     function renderCompareQuickList() {
       const box = document.getElementById('compare-quicklist');
       if (!box) return;
-      const q = compareState.query.trim().toLowerCase();
+      const q = normalizeSearchText(compareState.query.trim());
       const items = ezvizProducts
         .filter(p => p.type === compareState.type)
-        .filter(p => !q || p.name.toLowerCase().includes(q));
+        .filter(p => !q || normalizeSearchText(p.name).includes(q));
       if (items.length === 0) {
         box.innerHTML = `<div class="col-span-full py-6 text-center text-sm text-gray-400">Không có sản phẩm khớp từ khóa.</div>`;
         return;
@@ -5358,9 +5366,10 @@
     function renderFaqRoot() {
       renderFaqBreadcrumb();
       if (faqView === 'search') {
-        const term = document.getElementById('faq-search').value.trim().toLowerCase();
-        const filtered = faqsData.filter(f => f.question.toLowerCase().includes(term) || f.model.toLowerCase().includes(term) || (faqCategoryById(f.category)?.label || '').toLowerCase().includes(term));
-        renderFaqIssueCards(filtered, `Không tìm thấy kết quả phù hợp cho "${term}"`, true);
+        const rawTerm = document.getElementById('faq-search').value.trim();
+        const term = normalizeSearchText(rawTerm);
+        const filtered = faqsData.filter(f => normalizeSearchText(f.question).includes(term) || normalizeSearchText(f.model).includes(term) || normalizeSearchText(faqCategoryById(f.category)?.label || '').includes(term));
+        renderFaqIssueCards(filtered, `Không tìm thấy kết quả phù hợp cho "${escHtml(rawTerm)}"`, true);
       } else if (faqView === 'issues') {
         const filtered = faqsData.filter(f => f.category === faqActiveCategory);
         renderFaqIssueCards(filtered, 'Nhóm lỗi này chưa có dữ liệu.', false);
@@ -5481,8 +5490,8 @@
     const VIDEO_TYPE_ORDER = ['Camera', 'Chuông hình', 'Smartlock', 'Smart Home', 'Đầu ghi', 'Router', 'Phần mềm', 'Giải pháp'];
 
     function filterProducts() {
-      const term = document.getElementById('product-search').value.toLowerCase();
-      const filtered = productsData.filter(p => p.model.toLowerCase().includes(term) || p.type.toLowerCase().includes(term));
+      const term = normalizeSearchText(document.getElementById('product-search').value);
+      const filtered = productsData.filter(p => normalizeSearchText(p.model).includes(term) || normalizeSearchText(p.type).includes(term));
       renderProducts(filtered);
     }
 
@@ -6216,8 +6225,8 @@
     function renderInstallerDashboard() {
       const totalInstallers = PROVINCES.reduce((sum, p) => sum + installerCountFor(p), 0);
       const coveredProvinces = PROVINCES.filter(p => installerCountFor(p) > 0).length;
-      const q = installerDashboardSearch.trim().toLowerCase();
-      const filteredProvinces = q ? PROVINCES.filter(p => p.toLowerCase().includes(q)) : PROVINCES;
+      const q = normalizeSearchText(installerDashboardSearch.trim());
+      const filteredProvinces = q ? PROVINCES.filter(p => normalizeSearchText(p).includes(q)) : PROVINCES;
       const rows = filteredProvinces.map(p => {
         const count = installerCountFor(p);
         return `<button onclick="installerAdminOpenProvince('${escHtml(p).replace(/'/g, "\\'")}')" class="w-full flex items-center justify-between px-4 py-3 border-b border-gray-100 last:border-0 hover:bg-gray-50 text-left">
@@ -6390,8 +6399,8 @@
     }
 
     function renderSupportAreaPickerList() {
-      const q = installerSupportAreaPickerSearch.trim().toLowerCase();
-      const list = q ? PROVINCES.filter(p => p.toLowerCase().includes(q)) : PROVINCES;
+      const q = normalizeSearchText(installerSupportAreaPickerSearch.trim());
+      const list = q ? PROVINCES.filter(p => normalizeSearchText(p).includes(q)) : PROVINCES;
       const html = list.map(p => {
         const checked = installerSupportAreaPickerSelected.includes(p);
         return `<label class="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-gray-50 cursor-pointer">
