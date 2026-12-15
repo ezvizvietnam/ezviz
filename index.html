@@ -736,6 +736,22 @@
         </div>
       </div>
 
+      <!-- Installer Support-Area Picker Modal (chọn nhiều tỉnh cho 1 thợ) -->
+      <div id="installer-support-area-modal" class="hidden fixed inset-0 z-[85] flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50" onclick="closeSupportAreaPicker()"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 max-h-[80vh] flex flex-col">
+          <div class="flex items-start justify-between mb-3">
+            <h3 class="text-lg font-bold text-gray-900">Chọn tỉnh hỗ trợ</h3>
+            <button onclick="closeSupportAreaPicker()" class="text-gray-400 hover:text-gray-600 -mt-1 -mr-1 p-1">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <input type="text" id="support-area-picker-search" placeholder="Tìm tỉnh..." class="w-full p-2.5 border border-gray-300 rounded-lg mb-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+          <div id="support-area-picker-list" class="flex-1 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100"></div>
+          <button onclick="saveSupportAreaPicker()" class="w-full mt-4 bg-blue-600 text-white py-2.5 rounded-lg font-semibold hover:bg-blue-700 transition-colors">Lưu</button>
+        </div>
+      </div>
+
     </main>
 
     <!-- Footer -->
@@ -4629,6 +4645,11 @@
     let installerAdminScreen = 'dashboard'; // 'dashboard' | 'province'
     let installerAdminProvince = null; // tên tỉnh đang xem/sửa trong màn hình quản trị
     let installersTreeRef = null; // tham chiếu listener Firebase, gỡ khi đăng xuất
+    let installerDashboardSearch = ''; // ô tìm nhanh tên tỉnh trong dashboard admin
+    let installerSupportAreaDraft = {}; // { id: [tên tỉnh, ...] } - lựa chọn khu vực hỗ trợ chưa lưu của từng thợ đang mở sửa
+    let installerSupportAreaPickerId = null; // id thợ đang mở modal chọn tỉnh
+    let installerSupportAreaPickerSearch = ''; // ô tìm nhanh trong modal chọn tỉnh
+    let installerSupportAreaPickerSelected = []; // lựa chọn tạm trong modal, áp dụng vào installerSupportAreaDraft khi bấm Lưu trong modal
 
     let lockState = {
       step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, failReason: null, depthTier: null
@@ -6180,6 +6201,8 @@
         adminView.classList.add('hidden');
         toggleBtn.innerHTML = '<i data-lucide="shield" class="w-3.5 h-3.5"></i> Quản trị viên';
         toggleBtn.onclick = openInstallerAdminLogin;
+        installerSupportAreaDraft = {};
+        installerDashboardSearch = '';
       }
       lucide.createIcons();
     }
@@ -6193,7 +6216,9 @@
     function renderInstallerDashboard() {
       const totalInstallers = PROVINCES.reduce((sum, p) => sum + installerCountFor(p), 0);
       const coveredProvinces = PROVINCES.filter(p => installerCountFor(p) > 0).length;
-      const rows = PROVINCES.map(p => {
+      const q = installerDashboardSearch.trim().toLowerCase();
+      const filteredProvinces = q ? PROVINCES.filter(p => p.toLowerCase().includes(q)) : PROVINCES;
+      const rows = filteredProvinces.map(p => {
         const count = installerCountFor(p);
         return `<button onclick="installerAdminOpenProvince('${escHtml(p).replace(/'/g, "\\'")}')" class="w-full flex items-center justify-between px-4 py-3 border-b border-gray-100 last:border-0 hover:bg-gray-50 text-left">
           <span class="text-sm font-medium text-gray-800">${escHtml(p)}</span>
@@ -6215,10 +6240,29 @@
             <div class="text-sm text-gray-500 mt-1">Tỉnh đã có thợ hỗ trợ</div>
           </div>
         </div>
+        <div class="relative mb-4">
+          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+            <i data-lucide="search" class="w-4 h-4 text-gray-400"></i>
+          </div>
+          <input type="text" id="installer-dashboard-search" placeholder="Tìm nhanh tên tỉnh..." value="${escHtml(installerDashboardSearch)}"
+            class="block w-full pl-10 pr-3 py-2.5 border border-gray-300 rounded-xl bg-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+        </div>
         <div class="bg-white rounded-2xl shadow border border-gray-200 overflow-hidden">
-          ${rows}
+          ${rows || '<p class="text-sm text-gray-400 italic text-center py-6">Không tìm thấy tỉnh nào khớp.</p>'}
         </div>
       `;
+
+      const searchInput = document.getElementById('installer-dashboard-search');
+      if (searchInput) {
+        searchInput.focus();
+        const val = searchInput.value;
+        searchInput.value = '';
+        searchInput.value = val;
+        searchInput.oninput = (e) => {
+          installerDashboardSearch = e.target.value;
+          renderInstallerDashboard();
+        };
+      }
       lucide.createIcons();
     }
 
@@ -6234,8 +6278,20 @@
       renderInstallerDashboard();
     }
 
+    function supportAreaArrayFrom(d) {
+      if (!d) return [];
+      if (Array.isArray(d.supportArea)) return d.supportArea;
+      if (typeof d.supportArea === 'string' && d.supportArea.trim()) return [d.supportArea.trim()];
+      return [];
+    }
+
+    function supportAreaButtonText(arr) {
+      return (arr && arr.length) ? escHtml(arr.join(', ')) : '<span class="text-gray-400 italic">Chưa chọn tỉnh nào</span>';
+    }
+
     function installerFormCardHTML(slug, id, d) {
       d = d || {};
+      if (!installerSupportAreaDraft[id]) installerSupportAreaDraft[id] = supportAreaArrayFrom(d);
       const f = (key, label, type) => `
         <div>
           <label class="block text-xs font-medium text-gray-500 mb-1">${label}</label>
@@ -6247,7 +6303,10 @@
             ${f('name', 'Tên thợ')}
             ${f('phone', 'Số điện thoại')}
             ${f('address', 'Địa chỉ')}
-            ${f('supportArea', 'Khu vực hỗ trợ')}
+            <div>
+              <label class="block text-xs font-medium text-gray-500 mb-1">Khu vực hỗ trợ</label>
+              <button type="button" onclick="openSupportAreaPicker('${id}')" id="inst-${id}-supportArea-btn" class="w-full p-2 text-sm border border-gray-300 rounded-lg text-left hover:border-blue-400 bg-white truncate">${supportAreaButtonText(installerSupportAreaDraft[id])}</button>
+            </div>
             ${f('locksInstalled', 'Số khóa Ezviz đã lắp', 'number')}
             ${f('standardPrice', 'Giá lắp đặt tiêu chuẩn')}
           </div>
@@ -6282,8 +6341,9 @@
     }
 
     function installerAdminAddNew(slug) {
+      const provinceName = PROVINCES.find(p => provinceSlug(p) === slug) || '';
       const newRef = firebase.database().ref('installers/' + slug).push();
-      newRef.set({ name: '', phone: '', address: '', supportArea: '', locksInstalled: null, standardPrice: '', note: '', createdAt: Date.now(), updatedAt: Date.now() })
+      newRef.set({ name: '', phone: '', address: '', supportArea: provinceName ? [provinceName] : [], locksInstalled: null, standardPrice: '', note: '', createdAt: Date.now(), updatedAt: Date.now() })
         .then(() => recomputeInstallerCount(slug));
     }
 
@@ -6293,7 +6353,7 @@
         name: val('name').trim(),
         phone: val('phone').trim(),
         address: val('address').trim(),
-        supportArea: val('supportArea').trim(),
+        supportArea: installerSupportAreaDraft[id] || [],
         locksInstalled: val('locksInstalled') === '' ? null : Number(val('locksInstalled')),
         standardPrice: val('standardPrice').trim(),
         note: val('note').trim(),
@@ -6305,6 +6365,56 @@
     function installerAdminDelete(slug, id) {
       if (!confirm('Xóa thợ này khỏi danh sách?')) return;
       firebase.database().ref('installers/' + slug + '/' + id).remove().then(() => recomputeInstallerCount(slug));
+      delete installerSupportAreaDraft[id];
+    }
+
+    function openSupportAreaPicker(id) {
+      installerSupportAreaPickerId = id;
+      installerSupportAreaPickerSearch = '';
+      installerSupportAreaPickerSelected = (installerSupportAreaDraft[id] || []).slice();
+      const searchInput = document.getElementById('support-area-picker-search');
+      searchInput.value = '';
+      searchInput.oninput = (e) => {
+        installerSupportAreaPickerSearch = e.target.value;
+        renderSupportAreaPickerList();
+      };
+      renderSupportAreaPickerList();
+      document.getElementById('installer-support-area-modal').classList.remove('hidden');
+      searchInput.focus();
+      lucide.createIcons();
+    }
+
+    function closeSupportAreaPicker() {
+      document.getElementById('installer-support-area-modal').classList.add('hidden');
+      installerSupportAreaPickerId = null;
+    }
+
+    function renderSupportAreaPickerList() {
+      const q = installerSupportAreaPickerSearch.trim().toLowerCase();
+      const list = q ? PROVINCES.filter(p => p.toLowerCase().includes(q)) : PROVINCES;
+      const html = list.map(p => {
+        const checked = installerSupportAreaPickerSelected.includes(p);
+        return `<label class="flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-gray-50 cursor-pointer">
+          <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSupportAreaProvince('${escHtml(p).replace(/'/g, "\\'")}')" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+          <span class="text-gray-800">${escHtml(p)}</span>
+        </label>`;
+      }).join('') || '<p class="text-sm text-gray-400 italic text-center py-6">Không tìm thấy tỉnh nào khớp.</p>';
+      document.getElementById('support-area-picker-list').innerHTML = html;
+    }
+
+    function toggleSupportAreaProvince(province) {
+      const idx = installerSupportAreaPickerSelected.indexOf(province);
+      if (idx >= 0) installerSupportAreaPickerSelected.splice(idx, 1);
+      else installerSupportAreaPickerSelected.push(province);
+    }
+
+    function saveSupportAreaPicker() {
+      if (installerSupportAreaPickerId) {
+        installerSupportAreaDraft[installerSupportAreaPickerId] = installerSupportAreaPickerSelected.slice();
+        const btn = document.getElementById(`inst-${installerSupportAreaPickerId}-supportArea-btn`);
+        if (btn) btn.innerHTML = supportAreaButtonText(installerSupportAreaDraft[installerSupportAreaPickerId]);
+      }
+      closeSupportAreaPicker();
     }
 
     function recomputeInstallerCount(slug) {
