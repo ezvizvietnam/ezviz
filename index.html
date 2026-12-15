@@ -655,12 +655,17 @@
 
       <!-- Installer Search Tab -->
       <div id="tab-installer" class="fade-in hidden">
-        <div class="mb-8">
-          <h1 class="text-3xl font-bold text-gray-900 mb-2">Tìm kiếm thợ khóa Ezviz</h1>
-          <p class="text-gray-500">Tra cứu nhanh danh sách thợ lắp đặt ủy quyền tại địa phương của bạn.</p>
+        <div class="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <h1 class="text-3xl font-bold text-gray-900 mb-2">Tìm kiếm thợ khóa Ezviz</h1>
+            <p class="text-gray-500">Tra cứu nhanh danh sách thợ lắp đặt ủy quyền tại địa phương của bạn.</p>
+          </div>
+          <button id="installer-admin-toggle-btn" onclick="openInstallerAdminLogin()" class="shrink-0 flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 border border-gray-200 rounded-full px-3 py-1.5 mt-1">
+            <i data-lucide="shield" class="w-3.5 h-3.5"></i> Quản trị viên
+          </button>
         </div>
 
-        <div class="max-w-md mx-auto bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-200">
+        <div id="installer-public-view" class="max-w-md mx-auto bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-200">
           <div class="bg-blue-600 p-6 text-white text-center">
             <h1 class="text-2xl font-bold">Tìm thợ ủy quyền</h1>
             <p class="text-blue-100 text-sm mt-2">Lựa chọn khu vực bạn đang sinh sống</p>
@@ -683,6 +688,7 @@
               <div class="flex justify-center mb-4"><i data-lucide="check-circle" class="w-16 h-16 text-green-500"></i></div>
               <h2 class="text-xl font-bold text-green-700 mb-2">Chúc mừng!</h2>
               <p class="text-green-800 font-medium">Khu vực của bạn có thợ lắp đặt Uỷ Quyền của Ezviz. Liên hệ ngay để kết nối!</p>
+              <p id="installer-count-text" class="text-green-700 text-sm mt-1"></p>
               <a href="https://zalo.me/ezvizvietnam" target="_blank" class="mt-4 inline-block bg-green-600 text-white px-6 py-2.5 rounded-lg text-sm font-semibold hover:bg-green-700 transition-colors">
                 Liên hệ Zalo
               </a>
@@ -696,6 +702,36 @@
                 Liên hệ hỗ trợ
               </a>
             </div>
+          </div>
+        </div>
+
+        <!-- Admin: dashboard + quản lý thợ theo tỉnh (chỉ hiện khi đã đăng nhập) -->
+        <div id="installer-admin-view" class="hidden max-w-2xl mx-auto">
+          <div id="installer-admin-content"></div>
+        </div>
+      </div>
+
+      <!-- Installer Admin Login Modal -->
+      <div id="installer-admin-login-modal" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50" onclick="closeInstallerAdminLogin()"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6">
+          <div class="flex items-start justify-between mb-4">
+            <h3 class="text-lg font-bold text-gray-900">Đăng nhập Quản trị viên</h3>
+            <button onclick="closeInstallerAdminLogin()" class="text-gray-400 hover:text-gray-600 -mt-1 -mr-1 p-1">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-medium text-gray-500 mb-1">Email</label>
+              <input type="email" id="installer-admin-email" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" autocomplete="username" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-gray-500 mb-1">Mật khẩu</label>
+              <input type="password" id="installer-admin-password" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" autocomplete="current-password" onkeydown="if(event.key==='Enter') installerAdminLogin()" />
+            </div>
+            <p id="installer-admin-login-error" class="hidden text-sm text-red-600"></p>
+            <button onclick="installerAdminLogin()" class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors">Đăng nhập</button>
           </div>
         </div>
       </div>
@@ -778,6 +814,7 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script>
     // DATA FAQ
     // NHÓM LỖI CHUNG (dùng cho điều hướng 3 tầng ở tab Hỗ trợ & Lỗi)
@@ -4557,9 +4594,18 @@
       "An Giang", "Bà Rịa – Vũng Tàu", "Bắc Giang", "Bắc Kạn", "Bạc Liêu", "Bắc Ninh", "Bến Tre", "Bình Định", "Bình Dương", "Bình Phước", "Bình Thuận", "Cà Mau", "Cần Thơ", "Cao Bằng", "Đà Nẵng", "Đắk Lắk", "Đắk Nông", "Điện Biên", "Đồng Nai", "Đồng Tháp", "Gia Lai", "Hà Giang", "Hà Nam", "Hà Nội", "Hà Tĩnh", "Hải Dương", "Hải Phòng", "Hậu Giang", "TP.Hồ Chí Minh", "Hòa Bình", "Hưng Yên", "Khánh Hòa", "Kiên Giang", "Kon Tum", "Lai Châu", "Lâm Đồng", "Lạng Sơn", "Lào Cai", "Long An", "Nam Định", "Nghệ An", "Ninh Bình", "Ninh Thuận", "Phú Thọ", "Phú Yên", "Quảng Bình", "Quảng Nam", "Quảng Ngãi", "Quảng Ninh", "Quảng Trị", "Sóc Trăng", "Sơn La", "Tây Ninh", "Thái Bình", "Thái Nguyên", "Thanh Hóa", "Thừa Thiên Huế", "Tiền Giang", "Trà Vinh", "Tuyên Quang", "Vĩnh Long", "Vĩnh Phúc", "Yên Bái"
     ];
 
-    const SUPPORTED_PROVINCES = [
-      "TP.Hồ Chí Minh", "Hà Nội", "Đà Nẵng", "Nghệ An", "Hải Phòng", "Hải Dương", "Thừa Thiên Huế", "Bắc Ninh", "Quảng Ninh", "Tây Ninh", "Bình Phước", "Đắk Lắk", "An Giang", "Cần Thơ", "Vĩnh Long", "Trà Vinh", "Tiền Giang", "Bình Dương", "Sóc Trăng", "Quảng Bình", "Đồng Nai"
-    ];
+    // Dữ liệu thợ theo tỉnh (tên, SĐT, địa chỉ, khu vực hỗ trợ, số khóa đã lắp, giá tiêu chuẩn, ghi chú) giờ lưu trên
+    // Firebase Realtime Database thay vì mảng tĩnh SUPPORTED_PROVINCES cũ (xem "Bổ sung lẻ 2026-12-16 — Tìm Thợ" trong
+    // CLAUDE.md): installers/{provinceSlug}/{id} chỉ đọc/ghi được khi đã đăng nhập admin (Firebase Auth), còn
+    // installerCounts/{provinceSlug} (chỉ số lượng) đọc công khai để trang tra cứu hiển thị "có hỗ trợ" mà không lộ
+    // thông tin liên hệ/giá cho người chưa đăng nhập.
+    function provinceSlug(name) {
+      return name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    }
+    function escHtml(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
 
     // STATE
     let activeTab = 'faq';
@@ -4576,6 +4622,13 @@
     let catalogSection = 'list'; // 'list' | 'compare' — 2 mục con của tab Tra cứu SP
     let compareState = { type: null, a: null, b: null, query: '', diffOnly: false };
     let currentVideoCategory = null;
+
+    // ===== Tìm Thợ: trạng thái quản trị viên =====
+    let installerAdminUser = null; // Firebase user object khi đã đăng nhập, null khi chưa
+    let installersCache = null; // { provinceSlug: { id: {...} } } - chỉ có dữ liệu khi admin đã đăng nhập
+    let installerAdminScreen = 'dashboard'; // 'dashboard' | 'province'
+    let installerAdminProvince = null; // tên tỉnh đang xem/sửa trong màn hình quản trị
+    let installersTreeRef = null; // tham chiếu listener Firebase, gỡ khi đăng xuất
 
     let lockState = {
       step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, failReason: null, depthTier: null
@@ -6021,7 +6074,7 @@
     // INSTALLER SEARCH
     function initInstallerTool() {
       const select = document.getElementById('installer-select');
-      select.innerHTML = '<option value="" disabled selected>-- Chọn Tỉnh / Thành phố --</option>' + 
+      select.innerHTML = '<option value="" disabled selected>-- Chọn Tỉnh / Thành phố --</option>' +
         PROVINCES.map(p => `<option value="${p}">${p}</option>`).join('');
     }
 
@@ -6029,17 +6082,235 @@
       const val = document.getElementById('installer-select').value;
       const successUI = document.getElementById('installer-result-success');
       const failUI = document.getElementById('installer-result-fail');
-      
-      if (!val) return;
 
-      if (SUPPORTED_PROVINCES.includes(val)) {
-        successUI.classList.remove('hidden');
-        failUI.classList.add('hidden');
-      } else {
-        successUI.classList.add('hidden');
+      if (!val) return;
+      successUI.classList.add('hidden');
+      failUI.classList.add('hidden');
+
+      const slug = provinceSlug(val);
+      firebase.database().ref('installerCounts/' + slug).once('value').then(snap => {
+        const count = snap.val() || 0;
+        if (count > 0) {
+          document.getElementById('installer-count-text').textContent = 'Hiện có ' + count + ' thợ hỗ trợ tại ' + val + '.';
+          successUI.classList.remove('hidden');
+        } else {
+          failUI.classList.remove('hidden');
+        }
+        lucide.createIcons();
+      }).catch(e => {
+        console.error('checkInstaller failed', e);
         failUI.classList.remove('hidden');
+        lucide.createIcons();
+      });
+    }
+
+    // INSTALLER ADMIN (Firebase Auth + Realtime Database)
+    function openInstallerAdminLogin() {
+      if (installerAdminUser) { renderInstallerTab(); return; }
+      document.getElementById('installer-admin-login-modal').classList.remove('hidden');
+      document.getElementById('installer-admin-login-error').classList.add('hidden');
+      lucide.createIcons();
+    }
+
+    function closeInstallerAdminLogin() {
+      document.getElementById('installer-admin-login-modal').classList.add('hidden');
+    }
+
+    function installerAdminLogin() {
+      const email = document.getElementById('installer-admin-email').value.trim();
+      const pass = document.getElementById('installer-admin-password').value;
+      const errEl = document.getElementById('installer-admin-login-error');
+      errEl.classList.add('hidden');
+      if (!email || !pass) return;
+      firebase.auth().signInWithEmailAndPassword(email, pass).then(() => {
+        closeInstallerAdminLogin();
+        document.getElementById('installer-admin-email').value = '';
+        document.getElementById('installer-admin-password').value = '';
+      }).catch(() => {
+        errEl.textContent = 'Đăng nhập thất bại: sai email hoặc mật khẩu.';
+        errEl.classList.remove('hidden');
+      });
+    }
+
+    function installerAdminLogout() {
+      firebase.auth().signOut();
+    }
+
+    function initInstallerAdmin() {
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        firebase.auth().onAuthStateChanged(user => {
+          installerAdminUser = user;
+          if (user) {
+            installerAdminScreen = 'dashboard';
+            installerAdminProvince = null;
+            if (installersTreeRef) installersTreeRef.off();
+            installersTreeRef = firebase.database().ref('installers');
+            installersTreeRef.on('value', snap => {
+              installersCache = snap.val() || {};
+              if (installerAdminUser) renderInstallerTab();
+            });
+          } else {
+            if (installersTreeRef) { installersTreeRef.off(); installersTreeRef = null; }
+            installersCache = null;
+            renderInstallerTab();
+          }
+        });
+      } catch (e) {
+        console.error('Installer admin init failed', e);
+      }
+    }
+
+    function renderInstallerTab() {
+      const publicView = document.getElementById('installer-public-view');
+      const adminView = document.getElementById('installer-admin-view');
+      const toggleBtn = document.getElementById('installer-admin-toggle-btn');
+      if (installerAdminUser) {
+        publicView.classList.add('hidden');
+        adminView.classList.remove('hidden');
+        toggleBtn.innerHTML = '<i data-lucide="log-out" class="w-3.5 h-3.5"></i> Đăng xuất (' + escHtml(installerAdminUser.email) + ')';
+        toggleBtn.onclick = installerAdminLogout;
+        if (installerAdminScreen === 'province' && installerAdminProvince) {
+          renderInstallerProvinceEditor(installerAdminProvince);
+        } else {
+          renderInstallerDashboard();
+        }
+      } else {
+        publicView.classList.remove('hidden');
+        adminView.classList.add('hidden');
+        toggleBtn.innerHTML = '<i data-lucide="shield" class="w-3.5 h-3.5"></i> Quản trị viên';
+        toggleBtn.onclick = openInstallerAdminLogin;
       }
       lucide.createIcons();
+    }
+
+    function installerCountFor(provinceName) {
+      const slug = provinceSlug(provinceName);
+      const bucket = installersCache && installersCache[slug];
+      return bucket ? Object.keys(bucket).length : 0;
+    }
+
+    function renderInstallerDashboard() {
+      const totalInstallers = PROVINCES.reduce((sum, p) => sum + installerCountFor(p), 0);
+      const coveredProvinces = PROVINCES.filter(p => installerCountFor(p) > 0).length;
+      const rows = PROVINCES.map(p => {
+        const count = installerCountFor(p);
+        return `<button onclick="installerAdminOpenProvince('${escHtml(p).replace(/'/g, "\\'")}')" class="w-full flex items-center justify-between px-4 py-3 border-b border-gray-100 last:border-0 hover:bg-gray-50 text-left">
+          <span class="text-sm font-medium text-gray-800">${escHtml(p)}</span>
+          <span class="flex items-center gap-2">
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${count > 0 ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}">${count} thợ</span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-gray-400"></i>
+          </span>
+        </button>`;
+      }).join('');
+
+      document.getElementById('installer-admin-content').innerHTML = `
+        <div class="grid grid-cols-2 gap-4 mb-6">
+          <div class="bg-white rounded-2xl shadow border border-gray-200 p-5 text-center">
+            <div class="text-3xl font-bold text-blue-600">${totalInstallers}</div>
+            <div class="text-sm text-gray-500 mt-1">Tổng số thợ</div>
+          </div>
+          <div class="bg-white rounded-2xl shadow border border-gray-200 p-5 text-center">
+            <div class="text-3xl font-bold text-blue-600">${coveredProvinces}<span class="text-lg text-gray-400">/63</span></div>
+            <div class="text-sm text-gray-500 mt-1">Tỉnh đã có thợ hỗ trợ</div>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl shadow border border-gray-200 overflow-hidden">
+          ${rows}
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    function installerAdminOpenProvince(provinceName) {
+      installerAdminScreen = 'province';
+      installerAdminProvince = provinceName;
+      renderInstallerProvinceEditor(provinceName);
+    }
+
+    function installerAdminBackToDashboard() {
+      installerAdminScreen = 'dashboard';
+      installerAdminProvince = null;
+      renderInstallerDashboard();
+    }
+
+    function installerFormCardHTML(slug, id, d) {
+      d = d || {};
+      const f = (key, label, type) => `
+        <div>
+          <label class="block text-xs font-medium text-gray-500 mb-1">${label}</label>
+          <input type="${type || 'text'}" id="inst-${id}-${key}" value="${escHtml(d[key])}" class="w-full p-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+        </div>`;
+      return `
+        <div class="bg-white rounded-xl border border-gray-200 p-4" id="inst-card-${id}">
+          <div class="grid grid-cols-2 gap-3">
+            ${f('name', 'Tên thợ')}
+            ${f('phone', 'Số điện thoại')}
+            ${f('address', 'Địa chỉ')}
+            ${f('supportArea', 'Khu vực hỗ trợ')}
+            ${f('locksInstalled', 'Số khóa Ezviz đã lắp', 'number')}
+            ${f('standardPrice', 'Giá lắp đặt tiêu chuẩn')}
+          </div>
+          <div class="mt-3">
+            <label class="block text-xs font-medium text-gray-500 mb-1">Ghi chú</label>
+            <textarea id="inst-${id}-note" rows="2" class="w-full p-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">${escHtml(d.note)}</textarea>
+          </div>
+          <div class="flex justify-end gap-2 mt-3">
+            <button onclick="installerAdminDelete('${slug}','${id}')" class="text-xs font-medium text-red-600 hover:text-red-700 px-3 py-1.5">Xóa</button>
+            <button onclick="installerAdminSave('${slug}','${id}')" class="text-xs font-semibold bg-blue-600 text-white px-4 py-1.5 rounded-lg hover:bg-blue-700">Lưu</button>
+          </div>
+        </div>`;
+    }
+
+    function renderInstallerProvinceEditor(provinceName) {
+      const slug = provinceSlug(provinceName);
+      const bucket = (installersCache && installersCache[slug]) || {};
+      const ids = Object.keys(bucket);
+      const cards = ids.map(id => installerFormCardHTML(slug, id, bucket[id])).join('');
+
+      document.getElementById('installer-admin-content').innerHTML = `
+        <button onclick="installerAdminBackToDashboard()" class="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-700 mb-4">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i> Quay lại danh sách tỉnh
+        </button>
+        <h2 class="text-lg font-bold text-gray-900 mb-4">${escHtml(provinceName)} <span class="text-sm font-normal text-gray-400">(${ids.length} thợ)</span></h2>
+        <div class="space-y-4 mb-4">${cards || '<p class="text-sm text-gray-400 italic">Chưa có thợ nào ở tỉnh này.</p>'}</div>
+        <button onclick="installerAdminAddNew('${slug}')" class="w-full border-2 border-dashed border-gray-300 rounded-xl py-3 text-sm font-medium text-gray-500 hover:border-blue-400 hover:text-blue-600 transition-colors">
+          + Thêm thợ mới
+        </button>
+      `;
+      lucide.createIcons();
+    }
+
+    function installerAdminAddNew(slug) {
+      const newRef = firebase.database().ref('installers/' + slug).push();
+      newRef.set({ name: '', phone: '', address: '', supportArea: '', locksInstalled: null, standardPrice: '', note: '', createdAt: Date.now(), updatedAt: Date.now() })
+        .then(() => recomputeInstallerCount(slug));
+    }
+
+    function installerAdminSave(slug, id) {
+      const val = key => document.getElementById(`inst-${id}-${key}`).value;
+      const data = {
+        name: val('name').trim(),
+        phone: val('phone').trim(),
+        address: val('address').trim(),
+        supportArea: val('supportArea').trim(),
+        locksInstalled: val('locksInstalled') === '' ? null : Number(val('locksInstalled')),
+        standardPrice: val('standardPrice').trim(),
+        note: val('note').trim(),
+        updatedAt: Date.now()
+      };
+      firebase.database().ref('installers/' + slug + '/' + id).update(data);
+    }
+
+    function installerAdminDelete(slug, id) {
+      if (!confirm('Xóa thợ này khỏi danh sách?')) return;
+      firebase.database().ref('installers/' + slug + '/' + id).remove().then(() => recomputeInstallerCount(slug));
+    }
+
+    function recomputeInstallerCount(slug) {
+      firebase.database().ref('installers/' + slug).once('value').then(snap => {
+        firebase.database().ref('installerCounts/' + slug).set(snap.numChildren());
+      });
     }
 
     // TRAFFIC WIDGET (Firebase Realtime Database)
@@ -6128,6 +6399,7 @@
     initLockTool();
     initInstallerTool();
     initTrafficWidget();
+    initInstallerAdmin();
     switchTab(activeTab);
   </script>
 </body>
