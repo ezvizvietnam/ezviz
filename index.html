@@ -6176,6 +6176,8 @@
         .map(([id, r]) => Object.assign({ id }, r))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const typeLabel = t => t === 'unlink' ? 'Gỡ tài khoản liên kết' : 'Cấp lại mã QR';
+      // Link tới form xử lý thật (chủ shop tự điền tay để thực hiện UNBIND/cấp lại VC code) — trước đây là 2 link công khai trong modal, nay chỉ admin thấy sau khi duyệt
+      const processLink = t => t === 'unlink' ? 'https://forms.gle/PakGXdUivhPHu3kM6' : 'https://forms.gle/hiehVKvDWj9Heujm6';
       const rows = entries.map(r => {
         const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleString('vi-VN') : '—';
         const isDone = r.status === 'done';
@@ -6195,7 +6197,10 @@
             ${r.note ? `<div><span class="text-gray-400">Ghi chú:</span> ${escHtml(r.note)}</div>` : ''}
             ${isDone && r.doneBy ? `<div class="text-xs text-gray-400 pt-1">Xử lý bởi ${escHtml(r.doneBy)}${r.doneAt ? ' · ' + new Date(r.doneAt).toLocaleString('vi-VN') : ''}</div>` : ''}
           </div>
-          <div class="flex gap-2 mt-3">
+          <a href="${processLink(r.requestType)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 text-sm text-blue-600 border border-blue-200 rounded-lg py-2 mt-3 hover:bg-blue-50">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Đến trang xử lý
+          </a>
+          <div class="flex gap-2 mt-2">
             ${isDone ? '' : `<button onclick="remoteToolMarkDone('${r.id}')" class="flex-1 bg-green-600 text-white text-sm py-2 rounded-lg font-medium hover:bg-green-700">Đánh dấu đã xử lý</button>`}
             <button onclick="remoteToolDeleteRequest('${r.id}')" class="${isDone ? 'flex-1' : ''} bg-red-50 text-red-600 text-sm py-2 px-3 rounded-lg font-medium hover:bg-red-100">Xóa</button>
           </div>
