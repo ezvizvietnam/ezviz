@@ -6054,16 +6054,29 @@
       lucide.createIcons();
     }
 
+    function remoteToolTypeNoteText(type) {
+      return type === 'unlink'
+        ? 'Lưu ý: tài khoản liên kết cũ sẽ được gỡ trong khoảng 10 phút sau khi xử lý — vui lòng kiểm tra lại thiết bị sau khoảng thời gian này.'
+        : 'Lưu ý: thời gian cấp mã khoảng 3 ngày làm việc. Mã sẽ được gửi trực tiếp về email đã đăng ký ở trên.';
+    }
+
+    function remoteToolUpdateTypeNote() {
+      const type = document.getElementById('remote-tool-type').value;
+      const noteEl = document.getElementById('remote-tool-type-note');
+      if (noteEl) noteEl.textContent = remoteToolTypeNoteText(type);
+    }
+
     function remoteToolFormHTML() {
       return `
         <p class="text-sm text-gray-500 mb-4">Điền thông tin để gửi yêu cầu cấp lại mã QR (Verification Code) hoặc gỡ tài khoản cũ đang liên kết trên thiết bị. Quản trị viên sẽ xác minh thủ công trước khi xử lý.</p>
         <div class="space-y-3">
           <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">Loại yêu cầu</label>
-            <select id="remote-tool-type" class="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            <select id="remote-tool-type" onchange="remoteToolUpdateTypeNote()" class="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
               <option value="qr">Cấp lại mã QR (Verification Code)</option>
               <option value="unlink">Gỡ tài khoản cũ đang liên kết</option>
             </select>
+            <p id="remote-tool-type-note" class="text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-lg p-2.5 mt-2">${remoteToolTypeNoteText('qr')}</p>
           </div>
           <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">Họ tên</label>
@@ -6123,6 +6136,7 @@
             <i data-lucide="check-circle" class="w-14 h-14 text-green-500 mx-auto mb-3"></i>
             <p class="text-gray-800 font-medium">Đã gửi yêu cầu thành công.</p>
             <p class="text-sm text-gray-500 mt-1">Chúng tôi sẽ xác minh thông tin và liên hệ xử lý sớm nhất.</p>
+            <p class="text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg p-2.5 mt-3 text-left">${remoteToolTypeNoteText(type)}</p>
             <button onclick="closeRemoteToolModal()" class="mt-4 bg-blue-600 text-white px-6 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-700">Đóng</button>
           </div>`;
         lucide.createIcons();
