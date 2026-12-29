@@ -763,37 +763,17 @@
 
     <!-- Compare Bar -->
 
-    <!-- Remote Tool Modal (Cấp QR / Xóa tài khoản từ xa) -->
+    <!-- Remote Tool Modal (Cấp QR / Xóa tài khoản từ xa) — gửi yêu cầu (công khai) + duyệt yêu cầu (chỉ quản trị viên, dùng chung tài khoản Firebase Auth với Tìm Thợ) -->
     <div id="remote-tool-modal" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4">
       <div class="absolute inset-0 bg-black/50" onclick="closeRemoteToolModal()"></div>
-      <div class="relative bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
+      <div class="relative bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 max-h-[85vh] overflow-y-auto">
         <div class="flex items-start justify-between mb-1">
           <h3 class="text-lg font-bold text-gray-900">Cấp QR / Xóa tài khoản từ xa</h3>
           <button onclick="closeRemoteToolModal()" class="text-gray-400 hover:text-gray-600 -mt-1 -mr-1 p-1">
             <i data-lucide="x" class="w-5 h-5"></i>
           </button>
         </div>
-        <p class="text-sm text-gray-500 mb-5">Chọn yêu cầu bạn muốn gửi:</p>
-        <div class="space-y-3">
-          <a href="https://docs.google.com/forms/d/e/1FAIpQLSey8uYsnyq6E5U0xzn_DWRp1FYj2wMp5fPuXHgO3Vm-iPo3dA/viewform?usp=publish-editor" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 p-4 rounded-xl border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-all">
-            <div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0">
-              <i data-lucide="qr-code" class="w-5 h-5 text-blue-600"></i>
-            </div>
-            <div class="min-w-0">
-              <div class="font-semibold text-gray-900">Cấp mã QR (Verification Code) từ xa</div>
-              <div class="text-xs text-gray-500 mt-0.5">Gửi yêu cầu để được cấp mã QR kích hoạt thiết bị</div>
-            </div>
-          </a>
-          <a href="https://docs.google.com/forms/d/e/1FAIpQLSdTDzZHPODN8BpVN0eXzkArM63hoWPe0eKQhUoQbYD4UOWIog/viewform?usp=send_form" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 p-4 rounded-xl border-2 border-gray-200 hover:border-red-500 hover:bg-red-50 transition-all">
-            <div class="w-10 h-10 rounded-lg bg-red-50 flex items-center justify-center flex-shrink-0">
-              <i data-lucide="user-x" class="w-5 h-5 text-red-600"></i>
-            </div>
-            <div class="min-w-0">
-              <div class="font-semibold text-gray-900">Xóa tài khoản liên kết từ xa</div>
-              <div class="text-xs text-gray-500 mt-0.5">Gửi yêu cầu gỡ tài khoản cũ đang liên kết trên thiết bị</div>
-            </div>
-          </a>
-        </div>
+        <div id="remote-tool-body"></div>
       </div>
     </div>
 
@@ -5382,6 +5362,12 @@
     let installerAddHistoryCache = null; // { pushId: { adminEmail, addedAt, province, installerId, name, ... } } — chỉ có khi admin đã đăng nhập
     let installerAddHistoryRef = null; // tham chiếu listener Firebase, gỡ khi đăng xuất
 
+    // ===== Cấp QR / Xóa tài khoản từ xa: gửi yêu cầu (công khai) + duyệt (chỉ quản trị viên, dùng chung tài khoản admin ở trên) =====
+    let remoteToolView = 'form'; // 'form' | 'admin' — màn hình đang hiện trong modal #remote-tool-modal
+    let remoteToolRequestsCache = null; // { pushId: { requestType, name, phone, serialNumber, email, note, status, createdAt, ... } } — chỉ có khi admin đã đăng nhập
+    let remoteToolRequestsRef = null; // tham chiếu listener Firebase, gỡ khi đăng xuất
+    let remoteToolSubmitting = false; // chặn bấm gửi yêu cầu nhiều lần liên tiếp
+
     let lockState = {
       step: 1, selectedLock: '', lockType: null, doorStatus: '', result: null, failReason: null, depthTier: null
     };
@@ -6042,12 +6028,201 @@
     }
 
     function openRemoteToolModal() {
+      remoteToolView = 'form';
       document.getElementById('remote-tool-modal').classList.remove('hidden');
-      lucide.createIcons();
+      renderRemoteToolModal();
     }
 
     function closeRemoteToolModal() {
       document.getElementById('remote-tool-modal').classList.add('hidden');
+    }
+
+    function renderRemoteToolModal() {
+      const body = document.getElementById('remote-tool-body');
+      if (!body) return;
+      if (remoteToolView === 'admin') {
+        body.innerHTML = installerAdminUser ? remoteToolAdminListHTML() : remoteToolAdminLoginHTML();
+      } else {
+        body.innerHTML = remoteToolFormHTML();
+      }
+      lucide.createIcons();
+    }
+
+    function remoteToolFormHTML() {
+      return `
+        <p class="text-sm text-gray-500 mb-4">Điền thông tin để gửi yêu cầu cấp lại mã QR (Verification Code) hoặc gỡ tài khoản cũ đang liên kết trên thiết bị. Quản trị viên sẽ xác minh thủ công trước khi xử lý.</p>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">Loại yêu cầu</label>
+            <select id="remote-tool-type" class="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+              <option value="qr">Cấp lại mã QR (Verification Code)</option>
+              <option value="unlink">Gỡ tài khoản cũ đang liên kết</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">Họ tên</label>
+            <input type="text" id="remote-tool-name" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">Số điện thoại</label>
+            <input type="tel" id="remote-tool-phone" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">Số Serial (SN) thiết bị cần xử lý</label>
+            <input type="text" id="remote-tool-sn" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">Email nhận mã</label>
+            <input type="email" id="remote-tool-email" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">Ghi chú (nếu có)</label>
+            <textarea id="remote-tool-note" rows="2" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none"></textarea>
+          </div>
+          <p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2.5">Vui lòng điền chính xác thông tin. Yêu cầu sẽ bị từ chối nếu thông tin không đúng hoặc không xác minh được.</p>
+          <p id="remote-tool-error" class="hidden text-sm text-red-600"></p>
+          <button onclick="submitRemoteToolRequest()" id="remote-tool-submit-btn" class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors">Gửi yêu cầu</button>
+        </div>
+        <button onclick="remoteToolGoAdmin()" class="mt-4 flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 mx-auto">
+          <i data-lucide="shield" class="w-3.5 h-3.5"></i> Quản trị viên
+        </button>
+      `;
+    }
+
+    function submitRemoteToolRequest() {
+      const type = document.getElementById('remote-tool-type').value;
+      const name = document.getElementById('remote-tool-name').value.trim();
+      const phone = document.getElementById('remote-tool-phone').value.trim();
+      const sn = document.getElementById('remote-tool-sn').value.trim();
+      const email = document.getElementById('remote-tool-email').value.trim();
+      const note = document.getElementById('remote-tool-note').value.trim();
+      const errEl = document.getElementById('remote-tool-error');
+      errEl.classList.add('hidden');
+      if (!name || !phone || !sn || !email) {
+        errEl.textContent = 'Vui lòng điền đầy đủ Họ tên, Số điện thoại, Số Serial và Email.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (remoteToolSubmitting) return;
+      remoteToolSubmitting = true;
+      const btn = document.getElementById('remote-tool-submit-btn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Đang gửi...'; }
+      firebase.database().ref('remoteToolRequests').push({
+        requestType: type, name, phone, serialNumber: sn, email,
+        note: note || '', status: 'pending', createdAt: Date.now()
+      }).then(() => {
+        remoteToolSubmitting = false;
+        document.getElementById('remote-tool-body').innerHTML = `
+          <div class="text-center py-6">
+            <i data-lucide="check-circle" class="w-14 h-14 text-green-500 mx-auto mb-3"></i>
+            <p class="text-gray-800 font-medium">Đã gửi yêu cầu thành công.</p>
+            <p class="text-sm text-gray-500 mt-1">Chúng tôi sẽ xác minh thông tin và liên hệ xử lý sớm nhất.</p>
+            <button onclick="closeRemoteToolModal()" class="mt-4 bg-blue-600 text-white px-6 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-700">Đóng</button>
+          </div>`;
+        lucide.createIcons();
+      }).catch(() => {
+        remoteToolSubmitting = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Gửi yêu cầu'; }
+        errEl.textContent = 'Gửi yêu cầu thất bại, vui lòng thử lại.';
+        errEl.classList.remove('hidden');
+      });
+    }
+
+    function remoteToolGoAdmin() {
+      remoteToolView = 'admin';
+      renderRemoteToolModal();
+    }
+
+    function remoteToolBackToForm() {
+      remoteToolView = 'form';
+      renderRemoteToolModal();
+    }
+
+    function remoteToolAdminLoginHTML() {
+      return `
+        <p class="text-sm text-gray-500 mb-4">Đăng nhập tài khoản quản trị viên (dùng chung với Tìm Thợ) để xem và xử lý các yêu cầu đã gửi.</p>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">Email</label>
+            <input type="email" id="remote-tool-admin-email" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" autocomplete="username" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-500 mb-1">Mật khẩu</label>
+            <input type="password" id="remote-tool-admin-password" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" autocomplete="current-password" onkeydown="if(event.key==='Enter') remoteToolAdminLogin()" />
+          </div>
+          <p id="remote-tool-admin-login-error" class="hidden text-sm text-red-600"></p>
+          <button onclick="remoteToolAdminLogin()" class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors">Đăng nhập</button>
+        </div>
+        <button onclick="remoteToolBackToForm()" class="mt-4 flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 mx-auto">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Quay lại gửi yêu cầu
+        </button>
+      `;
+    }
+
+    function remoteToolAdminLogin() {
+      const email = document.getElementById('remote-tool-admin-email').value.trim();
+      const pass = document.getElementById('remote-tool-admin-password').value;
+      const errEl = document.getElementById('remote-tool-admin-login-error');
+      errEl.classList.add('hidden');
+      if (!email || !pass) return;
+      firebase.auth().signInWithEmailAndPassword(email, pass).catch(() => {
+        errEl.textContent = 'Đăng nhập thất bại: sai email hoặc mật khẩu.';
+        errEl.classList.remove('hidden');
+      });
+    }
+
+    function remoteToolAdminListHTML() {
+      const entries = Object.entries(remoteToolRequestsCache || {})
+        .map(([id, r]) => Object.assign({ id }, r))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const typeLabel = t => t === 'unlink' ? 'Gỡ tài khoản liên kết' : 'Cấp lại mã QR';
+      const rows = entries.map(r => {
+        const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleString('vi-VN') : '—';
+        const isDone = r.status === 'done';
+        return `<div class="bg-white rounded-xl border ${isDone ? 'border-gray-200 opacity-60' : 'border-blue-200'} p-4">
+          <div class="flex items-start justify-between gap-3 mb-2">
+            <div class="min-w-0">
+              <div class="font-semibold text-gray-900">${escHtml(r.name || '—')}</div>
+              <div class="text-xs text-gray-400">${dateStr}</div>
+            </div>
+            <span class="shrink-0 text-xs font-medium px-2 py-1 rounded-full ${isDone ? 'bg-gray-100 text-gray-500' : 'bg-amber-100 text-amber-700'}">${isDone ? 'Đã xử lý' : 'Đang chờ'}</span>
+          </div>
+          <div class="text-sm text-gray-700 space-y-1">
+            <div><span class="text-gray-400">Loại:</span> ${escHtml(typeLabel(r.requestType))}</div>
+            <div><span class="text-gray-400">SĐT:</span> ${escHtml(r.phone || '—')}</div>
+            <div><span class="text-gray-400">SN thiết bị:</span> ${escHtml(r.serialNumber || '—')}</div>
+            <div><span class="text-gray-400">Email nhận mã:</span> ${escHtml(r.email || '—')}</div>
+            ${r.note ? `<div><span class="text-gray-400">Ghi chú:</span> ${escHtml(r.note)}</div>` : ''}
+            ${isDone && r.doneBy ? `<div class="text-xs text-gray-400 pt-1">Xử lý bởi ${escHtml(r.doneBy)}${r.doneAt ? ' · ' + new Date(r.doneAt).toLocaleString('vi-VN') : ''}</div>` : ''}
+          </div>
+          <div class="flex gap-2 mt-3">
+            ${isDone ? '' : `<button onclick="remoteToolMarkDone('${r.id}')" class="flex-1 bg-green-600 text-white text-sm py-2 rounded-lg font-medium hover:bg-green-700">Đánh dấu đã xử lý</button>`}
+            <button onclick="remoteToolDeleteRequest('${r.id}')" class="${isDone ? 'flex-1' : ''} bg-red-50 text-red-600 text-sm py-2 px-3 rounded-lg font-medium hover:bg-red-100">Xóa</button>
+          </div>
+        </div>`;
+      }).join('');
+
+      return `
+        <div class="flex items-center justify-between mb-4">
+          <p class="text-sm text-gray-500">Đăng nhập: <span class="font-medium text-gray-700">${escHtml(installerAdminUser.email)}</span></p>
+          <button onclick="installerAdminLogout()" class="text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1 shrink-0"><i data-lucide="log-out" class="w-3.5 h-3.5"></i> Đăng xuất</button>
+        </div>
+        <div class="space-y-3 max-h-[55vh] overflow-y-auto pr-1">${rows || '<p class="text-sm text-gray-400 italic text-center py-6">Chưa có yêu cầu nào.</p>'}</div>
+        <button onclick="remoteToolBackToForm()" class="mt-4 flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 mx-auto">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Quay lại gửi yêu cầu
+        </button>
+      `;
+    }
+
+    function remoteToolMarkDone(id) {
+      firebase.database().ref('remoteToolRequests/' + id).update({
+        status: 'done', doneAt: Date.now(), doneBy: installerAdminUser ? installerAdminUser.email : ''
+      });
+    }
+
+    function remoteToolDeleteRequest(id) {
+      if (!confirm('Xóa yêu cầu này khỏi lịch sử?')) return;
+      firebase.database().ref('remoteToolRequests/' + id).remove();
     }
 
     // FAQ — điều hướng 3 tầng: Nhóm lỗi chung → Lỗi cụ thể → Giải pháp
@@ -6914,13 +7089,22 @@
               installerAddHistoryCache = snap.val() || {};
               if (installerAdminUser) renderInstallerTab();
             });
+            if (remoteToolRequestsRef) remoteToolRequestsRef.off();
+            remoteToolRequestsRef = firebase.database().ref('remoteToolRequests');
+            remoteToolRequestsRef.on('value', snap => {
+              remoteToolRequestsCache = snap.val() || {};
+              if (installerAdminUser) renderRemoteToolModal();
+            });
           } else {
             if (installersTreeRef) { installersTreeRef.off(); installersTreeRef = null; }
             if (installerAddHistoryRef) { installerAddHistoryRef.off(); installerAddHistoryRef = null; }
+            if (remoteToolRequestsRef) { remoteToolRequestsRef.off(); remoteToolRequestsRef = null; }
             installersCache = null;
             installerAddHistoryCache = null;
+            remoteToolRequestsCache = null;
             installerNewlyAddedIds = new Set();
             renderInstallerTab();
+            renderRemoteToolModal();
           }
         });
       } catch (e) {
