@@ -7,3 +7,7 @@
 !untitled.png
 !lock-samples/
 !lock-samples/*.jpg
+!manifest.json
+!icon-192.png
+!icon-512.png
+!firebase-messaging-sw.js

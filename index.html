@@ -6,6 +6,11 @@
   <title>Ezviz Support Portal</title>
   <link rel="icon" type="image/x-icon" href="https://www.ezviz.com/favicon.ico">
 
+  <!-- PWA: cài đặt thành app + nhận thông báo đẩy (xem mục "App hóa (PWA) + thông báo đẩy" trong CLAUDE.md) -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="apple-touch-icon" href="icon-192.png">
+
   <!-- Environment SDKs -->
   <script src="/_sdk/telemetry_sdk.js"></script>
   <script src="/_sdk/element_sdk.js"></script>
@@ -811,6 +816,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
   <script>
     // DATA FAQ
     // NHÓM LỖI CHUNG (dùng cho điều hướng 3 tầng ở tab Hỗ trợ & Lỗi)
@@ -7100,6 +7106,7 @@
               remoteToolRequestsCache = snap.val() || {};
               if (installerAdminUser) renderRemoteToolModal();
             });
+            enableAdminPushNotifications();
           } else {
             if (installersTreeRef) { installersTreeRef.off(); installersTreeRef = null; }
             if (installerAddHistoryRef) { installerAddHistoryRef.off(); installerAddHistoryRef = null; }
@@ -7179,6 +7186,7 @@
             <div class="text-sm text-gray-500 mt-1">Tỉnh đã có thợ hỗ trợ</div>
           </div>
         </div>
+        ${pushNotificationBannerHTML()}
         <div class="flex items-center gap-3 mb-4">
           <div class="relative flex-1">
             <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -7552,6 +7560,73 @@
       }
     }
 
+    // PWA + THÔNG BÁO ĐẨY (Firebase Cloud Messaging) — xem mục "App hóa (PWA) + thông báo đẩy" trong CLAUDE.md.
+    // Khoá công khai VAPID tạo trên Firebase Console > Project settings > Cloud Messaging > Web Push certificates
+    // (không phải bí mật — dùng để trình duyệt đăng ký nhận push, giống client ID, không dùng để gửi tin).
+    const FCM_VAPID_KEY = 'BDz-kvKnKG8Hilwps_kTT2xnnVLOuXjiMU16hpYFN5QkEF6KkHZ8G8PZWtjnjintU3yeHu1fjBOCrhQrbzoTpJE';
+
+    // Promise chứa { messaging, registration } sau khi service worker đăng ký xong — enableAdminPushNotifications()
+    // chờ promise này thay vì giả định thứ tự gọi hàm, vì onAuthStateChanged (đăng nhập tự động khi còn phiên cũ)
+    // có thể bắn ra trước hoặc sau khi navigator.serviceWorker.register() resolve.
+    let fcmReadyPromise = null;
+
+    // Đăng ký service worker cho mọi người dùng (không riêng admin) — cần để trang cài đặt được thành PWA
+    // (icon riêng, mở thành cửa sổ app). Chỉ admin mới thực sự xin quyền + đăng ký nhận thông báo (enableAdminPushNotifications).
+    function initPushNotifications() {
+      if (!('serviceWorker' in navigator) || !('Notification' in window) || !window.isSecureContext) {
+        fcmReadyPromise = Promise.resolve(null);
+        return;
+      }
+      fcmReadyPromise = navigator.serviceWorker.register('firebase-messaging-sw.js').then(registration => {
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        const messaging = firebase.messaging();
+        // Tin nhắn đến khi app ĐANG mở (foreground) — SW (firebase-messaging-sw.js) lo phần chạy nền/đã đóng
+        messaging.onMessage(payload => {
+          const title = (payload.notification && payload.notification.title) || 'Hieutech Support';
+          const body = (payload.notification && payload.notification.body) || '';
+          if (Notification.permission === 'granted') registration.showNotification(title, { body, icon: 'icon-192.png' });
+        });
+        return { messaging, registration };
+      }).catch(e => { console.error('Đăng ký service worker thất bại', e); return null; });
+    }
+
+    // Admin xin quyền thông báo + lưu FCM token lên Firebase (adminFcmTokens/{token}) để Cloud Function gửi
+    // push khi có yêu cầu mới trong remoteToolRequests. Gọi tự động sau khi đăng nhập (có thể không hiện hộp
+    // thoại xin quyền nếu trình duyệt yêu cầu thao tác bấm trực tiếp của người dùng) và gọi lại được bất cứ lúc
+    // nào qua nút "Bật thông báo" trong dashboard (pushNotificationBannerHTML) — vô hại nếu token đã có sẵn.
+    function enableAdminPushNotifications() {
+      if (!fcmReadyPromise || !('Notification' in window)) return;
+      fcmReadyPromise.then(ctx => {
+        if (!ctx) return;
+        Notification.requestPermission().then(permission => {
+          if (installerAdminScreen === 'dashboard') renderInstallerDashboard();
+          if (permission !== 'granted' || !installerAdminUser) return;
+          ctx.messaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: ctx.registration }).then(token => {
+            if (!token || !installerAdminUser) return;
+            firebase.database().ref('adminFcmTokens/' + token).set({ email: installerAdminUser.email, updatedAt: Date.now() });
+          }).catch(e => console.error('Lấy FCM token thất bại', e));
+        });
+      });
+    }
+
+    function pushNotificationBannerHTML() {
+      if (!('Notification' in window)) return '';
+      const perm = Notification.permission;
+      if (perm === 'granted') {
+        return `<div class="flex items-center gap-2 text-sm text-green-700 bg-green-50 border border-green-200 rounded-xl px-4 py-2.5 mb-4">
+          <i data-lucide="bell" class="w-4 h-4 shrink-0"></i> Đã bật thông báo khi có yêu cầu mới trên thiết bị này.
+        </div>`;
+      }
+      if (perm === 'denied') {
+        return `<div class="flex items-center gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 mb-4">
+          <i data-lucide="bell-off" class="w-4 h-4 shrink-0"></i> Thông báo đang bị chặn trên thiết bị này — vào cài đặt trình duyệt (biểu tượng khóa cạnh thanh địa chỉ) để bật lại quyền thông báo cho trang này.
+        </div>`;
+      }
+      return `<button onclick="enableAdminPushNotifications()" class="w-full flex items-center justify-center gap-2 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 mb-4 hover:bg-blue-100">
+        <i data-lucide="bell" class="w-4 h-4"></i> Bật thông báo khi có yêu cầu mới
+      </button>`;
+    }
+
     // INIT APP
     renderFaqRoot();
     filterProducts();
@@ -7561,6 +7636,7 @@
     initLockTool();
     initInstallerTool();
     initTrafficWidget();
+    initPushNotifications();
     initInstallerAdmin();
     switchTab(activeTab);
   </script>
